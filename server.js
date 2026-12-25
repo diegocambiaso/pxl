@@ -63,6 +63,16 @@ function isPrivateIp(ip) {
     if (lower.startsWith('::ffff:')) {
       const mapped = lower.slice(7);
       if (net.isIPv4(mapped)) return isPrivateIp(mapped);
+      const hexParts = mapped.split(':');
+      if (hexParts.length === 2) {
+        const hi = parseInt(hexParts[0], 16);
+        const lo = parseInt(hexParts[1], 16);
+        if (!Number.isNaN(hi) && !Number.isNaN(lo)) {
+          const ipv4 = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+          return isPrivateIp(ipv4);
+        }
+      }
+      return true;
     }
     return false;
   }
@@ -384,8 +394,12 @@ app.post('/api/webhooks/notify', async (req, res) => {
 
   const eventType = String(req.body?.eventType || '');
   const submissionId = String(req.body?.submissionId || '').trim();
-  if (!ALLOWED_EVENTS.has(eventType) || !submissionId || submissionId.length > 128 || submissionId.includes('/')) {
+  if (!ALLOWED_EVENTS.has(eventType) || !/^[a-zA-Z0-9_-]{1,128}$/.test(submissionId)) {
     res.status(400).json({ error: 'Invalid eventType or submissionId.' });
+    return;
+  }
+  if (!caller.emailVerified) {
+    res.status(403).json({ error: 'Verified email required.' });
     return;
   }
 
@@ -407,6 +421,10 @@ app.post('/api/webhooks/notify', async (req, res) => {
         (caller.scopes.includes('commercial') && subIsCommercial));
     if (sub.ownerId !== caller.uid && !editorInScope) {
       res.status(403).json({ error: 'Forbidden.' });
+      return;
+    }
+    if (eventType === 'status_changed' && !editorInScope) {
+      res.status(403).json({ error: 'Editorial access required for status_changed.' });
       return;
     }
 

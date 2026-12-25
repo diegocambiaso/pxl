@@ -13,6 +13,7 @@ import {
 import type { User } from 'firebase/auth';
 import type {
   AppRoute,
+  EditorScope,
   InternalNote,
   Language,
   Submission,
@@ -45,6 +46,7 @@ interface SubmissionDetailPageProps {
   submissionId: string;
   user: User;
   isEditor: boolean;
+  editorScopes: EditorScope[];
   onNavigate: (route: AppRoute) => void;
 }
 
@@ -62,6 +64,7 @@ export function SubmissionDetailPage({
   submissionId,
   user,
   isEditor,
+  editorScopes,
   onNavigate,
 }: SubmissionDetailPageProps) {
   const [sub, setSub] = useState<Submission | null>(null);
@@ -80,6 +83,16 @@ export function SubmissionDetailPage({
   const [copiedWhich, setCopiedWhich] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState('');
 
+  const canEditAsEditorial = Boolean(
+    sub &&
+      isEditor &&
+      (editorScopes.includes('all') ||
+        (editorScopes.includes('es') && sub.targetEditions.includes('pixelcoblog.com')) ||
+        (editorScopes.includes('it') && sub.targetEditions.includes('pixelco.it')) ||
+        (editorScopes.includes('commercial') &&
+          (sub.submissionType === 'sponsored' || sub.submissionType === 'advertising'))),
+  );
+
   useEffect(() => {
     const unsubSub = subscribeSubmission(submissionId, (item) => {
       setSub(item);
@@ -90,16 +103,19 @@ export function SubmissionDetailPage({
       }
     });
     const unsubComments = subscribeComments(submissionId, setComments);
-    let unsubNotes: (() => void) | undefined;
-    if (isEditor) {
-      unsubNotes = subscribeInternalNotes(submissionId, setInternalNotes);
-    }
     return () => {
       unsubSub();
       unsubComments();
-      unsubNotes?.();
     };
-  }, [submissionId, isEditor]);
+  }, [submissionId]);
+
+  useEffect(() => {
+    if (!canEditAsEditorial) {
+      setInternalNotes([]);
+      return;
+    }
+    return subscribeInternalNotes(submissionId, setInternalNotes);
+  }, [submissionId, canEditAsEditorial]);
 
   useEffect(() => {
     if (!sub?.hasEmbargo || !sub.embargoDateTime) {
@@ -181,7 +197,7 @@ export function SubmissionDetailPage({
       await addComment(sub, {
         authorUid: user.uid,
         authorName: user.displayName || user.email || 'Pixelco user',
-        authorRole: isEditor && !isOwner ? 'editor' : isEditor ? 'editor' : 'author',
+        authorRole: canEditAsEditorial ? 'editor' : 'author',
         body: commentBody.trim(),
       });
       setCommentBody('');
@@ -427,7 +443,7 @@ export function SubmissionDetailPage({
         )}
       </article>
 
-      {isEditor && (
+      {canEditAsEditorial && (
         <div className="px-grid-2">
           <section className="px-card px-stack-sm">
             <h2 style={{ fontSize: '1.15rem' }}>{t.detail.editorialActionsTitle}</h2>
@@ -544,7 +560,7 @@ export function SubmissionDetailPage({
             <MessageSquare size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} aria-hidden="true" />
             {t.detail.commentsTitle} ({comments.length})
           </button>
-          {isEditor && (
+          {canEditAsEditorial && (
             <button
               type="button"
               className={`px-tab ${threadTab === 'internal' ? 'is-active' : ''}`}

@@ -1,0 +1,291 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Account profile for Pixelco contributors, authors, agencies, and companies.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 1024 },
+        "preferredLang": { "type": "string", "enum": ["es", "it", "en"] },
+        "primaryTrack": { "type": "string", "enum": ["contributor", "agency"] },
+        "enabledTracks": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["contributor", "agency"] }
+        },
+        "contributorProfile": {
+          "type": "object",
+          "properties": {
+            "publicByline": { "type": "string", "maxLength": 120 },
+            "contactEmail": { "type": "string", "maxLength": 254 },
+            "country": { "type": "string", "maxLength": 80 },
+            "timezone": { "type": "string", "maxLength": 80 },
+            "languages": { "type": "array", "items": { "type": "string", "maxLength": 16 } },
+            "editions": { "type": "array", "items": { "type": "string", "enum": ["pixelcoblog.com", "pixelco.it"] } },
+            "categories": { "type": "array", "items": { "type": "string", "maxLength": 64 } },
+            "bio": { "type": "string", "maxLength": 1500 },
+            "portfolioUrl": { "type": "string", "maxLength": 500 },
+            "socialLinks": { "type": "string", "maxLength": 500 },
+            "modality": { "type": "string", "enum": ["voluntary", "paid", "both"] },
+            "indicativeRate": { "type": "string", "maxLength": 120 },
+            "verificationStatus": { "type": "string", "enum": ["pending", "verified", "restricted"] }
+          }
+        },
+        "agencyProfile": {
+          "type": "object",
+          "properties": {
+            "orgType": { "type": "string", "enum": ["pr_agency", "company", "institution"] },
+            "orgName": { "type": "string", "maxLength": 160 },
+            "website": { "type": "string", "maxLength": 500 },
+            "contactName": { "type": "string", "maxLength": 120 },
+            "contactRole": { "type": "string", "maxLength": 120 },
+            "pressEmail": { "type": "string", "maxLength": 254 },
+            "phone": { "type": "string", "maxLength": 60 },
+            "representedBrands": { "type": "string", "maxLength": 1000 },
+            "sectors": { "type": "array", "items": { "type": "string", "maxLength": 64 } },
+            "editions": { "type": "array", "items": { "type": "string", "enum": ["pixelcoblog.com", "pixelco.it"] } },
+            "regions": { "type": "string", "maxLength": 240 },
+            "submissionTypes": {
+              "type": "array",
+              "items": { "type": "string", "enum": ["press_release", "sponsored", "advertising"] }
+            },
+            "verificationStatus": { "type": "string", "enum": ["pending", "accredited", "restricted"] }
+          }
+        },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "email", "displayName", "preferredLang", "primaryTrack", "enabledTracks", "createdAt", "updatedAt"]
+    },
+    "ProfileEditorialNote": {
+      "title": "Profile Editorial Note",
+      "description": "Private editorial note attached to a contributor or agency profile.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorEmail": { "type": "string", "maxLength": 254 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 3000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["authorUid", "authorEmail", "authorName", "body", "createdAt"]
+    },
+    "EditorMember": {
+      "title": "Editor Member",
+      "description": "Editorial team member allowed to review submissions and manage profiles.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 254 },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "editor"] },
+        "scopes": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["all", "es", "it", "commercial"] }
+        },
+        "addedBy": { "type": "string", "maxLength": 254 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["email", "name", "role", "scopes", "addedBy", "createdAt", "updatedAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Article pitch, full article, press release, sponsored content, or advertising inquiry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 254 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "track": { "type": "string", "enum": ["contributor", "agency"] },
+        "submissionType": { "type": "string", "enum": ["pitch", "article", "press_release", "sponsored", "advertising"] },
+        "modality": { "type": "string", "enum": ["voluntary", "paid", "open", "editorial_free", "sponsored", "advertising"] },
+        "indicativeRate": { "type": "string", "maxLength": 160 },
+        "commercialBudget": { "type": "string", "maxLength": 160 },
+        "desiredDates": { "type": "string", "maxLength": 160 },
+        "brandOrClient": { "type": "string", "maxLength": 160 },
+        "marketRegion": { "type": "string", "maxLength": 160 },
+        "targetEditions": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["pixelcoblog.com", "pixelco.it"] }
+        },
+        "contentLanguage": { "type": "string", "enum": ["es", "it", "en"] },
+        "allowCrossEditionTranslation": { "type": "boolean" },
+        "category": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 220 },
+        "excerpt": { "type": "string", "maxLength": 600 },
+        "bodyMarkdown": { "type": "string", "maxLength": 50000 },
+        "tags": { "type": "array", "items": { "type": "string", "maxLength": 48 } },
+        "externalLinks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": { "type": "string", "maxLength": 120 },
+              "url": { "type": "string", "maxLength": 1024 },
+              "kind": { "type": "string", "enum": ["images", "press_kit", "document", "source", "other"] }
+            },
+            "required": ["label", "url", "kind"]
+          }
+        },
+        "hasEmbargo": { "type": "boolean" },
+        "embargoDateTime": { "type": "string", "maxLength": 40 },
+        "embargoTimezone": { "type": "string", "maxLength": 80 },
+        "embargoInstantIso": { "type": "string", "maxLength": 64 },
+        "offersReviewUnit": { "type": "boolean" },
+        "offersDemo": { "type": "boolean" },
+        "offersSpokesperson": { "type": "boolean" },
+        "pressContactNotes": { "type": "string", "maxLength": 800 },
+        "aiDisclosure": { "type": "string", "enum": ["none", "assisted_human_verified", "includes_synthetic_media"] },
+        "aiDisclosureDetails": { "type": "string", "maxLength": 1000 },
+        "originalityConfirmed": { "type": "boolean" },
+        "conflictOfInterest": { "type": "string", "maxLength": 800 },
+        "policyAccepted": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["received", "in_review", "changes_requested", "approved", "published", "rejected"] },
+        "publishedUrls": {
+          "type": "object",
+          "properties": {
+            "es": { "type": "string", "maxLength": 1024 },
+            "it": { "type": "string", "maxLength": 1024 }
+          }
+        },
+        "assignedEditorEmail": { "type": "string", "maxLength": 254 },
+        "statusUpdatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "ownerId",
+        "ownerEmail",
+        "ownerName",
+        "track",
+        "submissionType",
+        "modality",
+        "targetEditions",
+        "contentLanguage",
+        "allowCrossEditionTranslation",
+        "category",
+        "title",
+        "excerpt",
+        "bodyMarkdown",
+        "tags",
+        "externalLinks",
+        "hasEmbargo",
+        "offersReviewUnit",
+        "offersDemo",
+        "offersSpokesperson",
+        "aiDisclosure",
+        "originalityConfirmed",
+        "policyAccepted",
+        "status",
+        "statusUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubmissionComment": {
+      "title": "Submission Comment",
+      "description": "Visible comment thread between submitter and editorial team.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "authorRole": { "type": "string", "enum": ["author", "editor"] },
+        "body": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["authorUid", "authorName", "authorRole", "body", "createdAt"]
+    },
+    "InternalNote": {
+      "title": "Internal Note",
+      "description": "Private editorial-only note on a submission.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorEmail": { "type": "string", "maxLength": 254 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["authorUid", "authorEmail", "authorName", "body", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification for users or editorial team.",
+      "type": "object",
+      "properties": {
+        "audience": { "type": "string", "enum": ["user", "editorial"] },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "targetEditions": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["pixelcoblog.com", "pixelco.it"] }
+        },
+        "type": { "type": "string", "enum": ["submission_created", "status_changed", "comment_added", "profile_verified"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 500 },
+        "submissionId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["audience", "recipientUid", "targetEditions", "type", "title", "message", "read", "actorUid", "createdAt"]
+    },
+    "AdminWebhookConfig": {
+      "title": "Admin Webhook Config",
+      "description": "Server-only outgoing webhook configuration.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "provider": { "type": "string", "enum": ["slack", "discord", "telegram", "generic"] },
+        "webhookUrl": { "type": "string", "maxLength": 1024 },
+        "telegramChatId": { "type": "string", "maxLength": 128 },
+        "events": {
+          "type": "object",
+          "properties": {
+            "submissionCreated": { "type": "boolean" },
+            "statusChanged": { "type": "boolean" },
+            "commentAdded": { "type": "boolean" }
+          }
+        },
+        "updatedBy": { "type": "string", "maxLength": 254 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["enabled", "provider", "webhookUrl", "events", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "UserProfile",
+      "description": "Private profile documents owned by each authenticated user."
+    },
+    "/users/{uid}/editorialNotes/{noteId}": {
+      "schema": "ProfileEditorialNote",
+      "description": "Private notes written by editors about a contributor or agency."
+    },
+    "/editors/{emailKey}": {
+      "schema": "EditorMember",
+      "description": "Editorial team roster keyed by lowercase email address."
+    },
+    "/submissions/{submissionId}": {
+      "schema": "Submission",
+      "description": "Editorial articles, pitches, press releases, sponsored proposals, and advertising inquiries."
+    },
+    "/submissions/{submissionId}/comments/{commentId}": {
+      "schema": "SubmissionComment",
+      "description": "Visible conversation thread between the submission owner and editors."
+    },
+    "/submissions/{submissionId}/internalNotes/{noteId}": {
+      "schema": "InternalNote",
+      "description": "Private internal notes visible only to editorial team members."
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "In-app notifications routed to individual users or the editorial team."
+    },
+    "/adminConfig/{docId}": {
+      "schema": "AdminWebhookConfig",
+      "description": "Server-owned webhook configuration inaccessible from browsers."
+    }
+  }
+}

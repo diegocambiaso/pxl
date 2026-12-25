@@ -2,6 +2,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   onSnapshot,
@@ -98,7 +99,7 @@ export async function updateProfileVerification(
   if (!existing) return;
   try {
     await updateDoc(doc(db, 'users', uid), {
-      [field]: stripUndefined({ ...existing, verificationStatus: status }),
+      [`${field}.verificationStatus`]: status,
       updatedAt: now,
     });
     await createNotification({
@@ -186,6 +187,9 @@ export async function upsertEditorMember(data: {
   scopes: EditorScope[];
   addedBy: string;
 }): Promise<void> {
+  if (!data.scopes || data.scopes.length === 0) {
+    throw new Error('At least one editorial scope is required.');
+  }
   const emailLower = data.email.trim().toLowerCase();
   const path = `editors/${emailLower}`;
   const now = new Date().toISOString();
@@ -195,7 +199,7 @@ export async function upsertEditorMember(data: {
       email: emailLower,
       name: data.name.trim(),
       role: data.role,
-      scopes: data.scopes.length ? data.scopes : ['all'],
+      scopes: data.role === 'admin' ? ['all'] : data.scopes,
       addedBy: data.addedBy,
       createdAt: existing.exists() ? (existing.data().createdAt as string) || now : now,
       updatedAt: now,
@@ -227,13 +231,50 @@ export function subscribeMySubmissions(
   );
 }
 
-export function subscribeAllSubmissions(onData: (items: Submission[]) => void): Unsubscribe {
-  return onSnapshot(
-    collection(db, 'submissions'),
-    (snap) =>
-      onData(sortByIsoDesc(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Submission, 'id'>) })))),
-    (err) => handleFirestoreError(err, OperationType.LIST, 'submissions'),
-  );
+export function subscribeScopedSubmissions(
+  scopes: EditorScope[],
+  onData: (items: Submission[]) => void,
+): Unsubscribe {
+  if (scopes.includes('all')) {
+    return onSnapshot(
+      collection(db, 'submissions'),
+      (snap) =>
+        onData(sortByIsoDesc(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Submission, 'id'>) })))),
+      (err) => handleFirestoreError(err, OperationType.LIST, 'submissions'),
+    );
+  }
+  const buckets = new Map<string, Map<string, Submission>>();
+  const emit = () => {
+    const merged = new Map<string, Submission>();
+    buckets.forEach((b) => b.forEach((v, k) => merged.set(k, v)));
+    onData(sortByIsoDesc([...merged.values()]));
+  };
+  const unsubs: Unsubscribe[] = [];
+  const register = (key: string, q: ReturnType<typeof query>) => {
+    buckets.set(key, new Map());
+    unsubs.push(
+      onSnapshot(
+        q,
+        (snap) => {
+          const map = new Map<string, Submission>();
+          snap.docs.forEach((d) => map.set(d.id, { id: d.id, ...(d.data() as Omit<Submission, 'id'>) }));
+          buckets.set(key, map);
+          emit();
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'submissions'),
+      ),
+    );
+  };
+  if (scopes.includes('es')) {
+    register('es', query(collection(db, 'submissions'), where('targetEditions', 'array-contains', 'pixelcoblog.com')));
+  }
+  if (scopes.includes('it')) {
+    register('it', query(collection(db, 'submissions'), where('targetEditions', 'array-contains', 'pixelco.it')));
+  }
+  if (scopes.includes('commercial')) {
+    register('commercial', query(collection(db, 'submissions'), where('submissionType', 'in', ['sponsored', 'advertising'])));
+  }
+  return () => unsubs.forEach((u) => u());
 }
 
 export function subscribeSubmission(
@@ -266,6 +307,7 @@ export async function createSubmission(
       audience: 'editorial',
       recipientUid: 'editorial',
       targetEditions: data.targetEditions,
+      isCommercial: data.submissionType === 'sponsored' || data.submissionType === 'advertising',
       type: 'submission_created',
       title: `Nuevo envío: ${data.submissionType}`,
       message: `${data.ownerName} envió "${data.title.slice(0, 120)}"`,
@@ -279,6 +321,20 @@ export async function createSubmission(
   }
 }
 
+const CLEARABLE_SUBMISSION_OPTIONALS = [
+  'indicativeRate',
+  'commercialBudget',
+  'desiredDates',
+  'brandOrClient',
+  'marketRegion',
+  'embargoDateTime',
+  'embargoTimezone',
+  'embargoInstantIso',
+  'pressContactNotes',
+  'aiDisclosureDetails',
+  'conflictOfInterest',
+] as const;
+
 export async function ownerUpdateSubmission(
   submissionId: string,
   ownerId: string,
@@ -288,11 +344,23 @@ export async function ownerUpdateSubmission(
 ): Promise<void> {
   const now = new Date().toISOString();
   const path = `submissions/${submissionId}`;
-  const patch = stripUndefined({
-    ...data,
-    ...(resubmit ? { status: 'received' as SubmissionStatus, statusUpdatedAt: now } : {}),
-    updatedAt: now,
-  });
+  const patch: Record<string, unknown> = {
+    ...stripUndefined({
+      ...data,
+      ...(resubmit ? { status: 'received' as SubmissionStatus, statusUpdatedAt: now } : {}),
+      updatedAt: now,
+    }),
+  };
+  for (const key of CLEARABLE_SUBMISSION_OPTIONALS) {
+    if (key in data && data[key] === undefined) {
+      patch[key] = deleteField();
+    }
+  }
+  if (data.hasEmbargo === false) {
+    patch.embargoDateTime = deleteField();
+    patch.embargoTimezone = deleteField();
+    patch.embargoInstantIso = deleteField();
+  }
   try {
     await updateDoc(doc(db, 'submissions', submissionId), patch);
     if (resubmit && data.targetEditions && data.title) {
@@ -300,6 +368,7 @@ export async function ownerUpdateSubmission(
         audience: 'editorial',
         recipientUid: 'editorial',
         targetEditions: data.targetEditions,
+        isCommercial: data.submissionType === 'sponsored' || data.submissionType === 'advertising',
         type: 'submission_created',
         title: 'Envío reenviado tras cambios',
         message: `${ownerName} actualizó y reenvió "${data.title.slice(0, 120)}"`,
@@ -330,7 +399,7 @@ export async function editorUpdateSubmissionStatus(
     await updateDoc(doc(db, 'submissions', submission.id), stripUndefined({
       status,
       publishedUrls: Object.keys(cleanUrls).length ? cleanUrls : {},
-      assignedEditorEmail: editorEmail,
+      assignedEditorEmail: editorEmail.trim().toLowerCase(),
       statusUpdatedAt: now,
       updatedAt: now,
     }));
@@ -338,6 +407,7 @@ export async function editorUpdateSubmissionStatus(
       audience: 'user',
       recipientUid: submission.ownerId,
       targetEditions: submission.targetEditions,
+      isCommercial: submission.submissionType === 'sponsored' || submission.submissionType === 'advertising',
       type: 'status_changed',
       title: `Actualización de estado: ${status}`,
       message: `Tu envío "${submission.title.slice(0, 120)}" cambió a estado ${status}.`,
@@ -370,6 +440,8 @@ export async function addComment(
   comment: Omit<SubmissionComment, 'id' | 'createdAt'>,
 ): Promise<void> {
   const path = `submissions/${submission.id}/comments`;
+  const isCommercial =
+    submission.submissionType === 'sponsored' || submission.submissionType === 'advertising';
   try {
     await addDoc(collection(db, 'submissions', submission.id, 'comments'), {
       ...comment,
@@ -380,6 +452,7 @@ export async function addComment(
         audience: 'user',
         recipientUid: submission.ownerId,
         targetEditions: submission.targetEditions,
+        isCommercial,
         type: 'comment_added',
         title: 'Nuevo mensaje de la redacción',
         message: `${comment.authorName} comentó en "${submission.title.slice(0, 100)}"`,
@@ -392,6 +465,7 @@ export async function addComment(
         audience: 'editorial',
         recipientUid: 'editorial',
         targetEditions: submission.targetEditions,
+        isCommercial,
         type: 'comment_added',
         title: 'Respuesta de autor / agencia',
         message: `${comment.authorName} respondió en "${submission.title.slice(0, 100)}"`,
@@ -439,6 +513,7 @@ export async function createNotification(data: {
   audience: 'user' | 'editorial';
   recipientUid: string;
   targetEditions: Edition[];
+  isCommercial?: boolean;
   type: NotificationType;
   title: string;
   message: string;
@@ -481,17 +556,75 @@ export function subscribeUserNotifications(
 }
 
 export function subscribeEditorialNotifications(
+  scopes: EditorScope[],
   onData: (items: AppNotification[]) => void,
 ): Unsubscribe {
-  const q = query(collection(db, 'notifications'), where('audience', '==', 'editorial'));
-  return onSnapshot(
-    q,
-    (snap) =>
-      onData(
-        sortByIsoDesc(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AppNotification, 'id'>) }))),
+  if (scopes.includes('all')) {
+    const q = query(collection(db, 'notifications'), where('audience', '==', 'editorial'));
+    return onSnapshot(
+      q,
+      (snap) =>
+        onData(
+          sortByIsoDesc(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AppNotification, 'id'>) }))),
+        ),
+      (err) => handleFirestoreError(err, OperationType.LIST, 'notifications'),
+    );
+  }
+  const buckets = new Map<string, Map<string, AppNotification>>();
+  const emit = () => {
+    const merged = new Map<string, AppNotification>();
+    buckets.forEach((b) => b.forEach((v, k) => merged.set(k, v)));
+    onData(sortByIsoDesc([...merged.values()]));
+  };
+  const unsubs: Unsubscribe[] = [];
+  const register = (key: string, q: ReturnType<typeof query>) => {
+    buckets.set(key, new Map());
+    unsubs.push(
+      onSnapshot(
+        q,
+        (snap) => {
+          const map = new Map<string, AppNotification>();
+          snap.docs.forEach((d) =>
+            map.set(d.id, { id: d.id, ...(d.data() as Omit<AppNotification, 'id'>) }),
+          );
+          buckets.set(key, map);
+          emit();
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'notifications'),
       ),
-    (err) => handleFirestoreError(err, OperationType.LIST, 'notifications'),
-  );
+    );
+  };
+  if (scopes.includes('es')) {
+    register(
+      'es',
+      query(
+        collection(db, 'notifications'),
+        where('audience', '==', 'editorial'),
+        where('targetEditions', 'array-contains', 'pixelcoblog.com'),
+      ),
+    );
+  }
+  if (scopes.includes('it')) {
+    register(
+      'it',
+      query(
+        collection(db, 'notifications'),
+        where('audience', '==', 'editorial'),
+        where('targetEditions', 'array-contains', 'pixelco.it'),
+      ),
+    );
+  }
+  if (scopes.includes('commercial')) {
+    register(
+      'commercial',
+      query(
+        collection(db, 'notifications'),
+        where('audience', '==', 'editorial'),
+        where('isCommercial', '==', true),
+      ),
+    );
+  }
+  return () => unsubs.forEach((u) => u());
 }
 
 export async function markNotificationRead(id: string): Promise<void> {

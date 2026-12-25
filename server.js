@@ -213,8 +213,8 @@ async function verifyCaller(req, res) {
       if (editorSnap.exists) {
         const data = editorSnap.data() || {};
         isEditor = true;
-        isAdmin = data.role === 'admin';
         scopes = Array.isArray(data.scopes) ? data.scopes : [];
+        isAdmin = data.role === 'admin' && scopes.includes('all');
       }
     } catch (err) {
       console.error('Failed to look up editor record:', err.message);
@@ -396,7 +396,16 @@ app.post('/api/webhooks/notify', async (req, res) => {
       return;
     }
     const sub = subSnap.data() || {};
-    if (sub.ownerId !== caller.uid && !caller.isEditor) {
+    const subEditions = Array.isArray(sub.targetEditions) ? sub.targetEditions : [];
+    const subIsCommercial =
+      sub.submissionType === 'sponsored' || sub.submissionType === 'advertising';
+    const editorInScope =
+      caller.isEditor &&
+      (caller.scopes.includes('all') ||
+        (caller.scopes.includes('es') && subEditions.includes('pixelcoblog.com')) ||
+        (caller.scopes.includes('it') && subEditions.includes('pixelco.it')) ||
+        (caller.scopes.includes('commercial') && subIsCommercial));
+    if (sub.ownerId !== caller.uid && !editorInScope) {
       res.status(403).json({ error: 'Forbidden.' });
       return;
     }

@@ -83,27 +83,32 @@ export function App() {
 
       unsubProfile = subscribeUserProfile(nextUser.uid, setProfile);
       unsubSubs = subscribeMySubmissions(nextUser.uid, setMySubmissions);
-      unsubUserNotifs = subscribeUserNotifications(nextUser.uid, setUserNotifs);
-
       const emailLower = (nextUser.email || '').toLowerCase();
       const verified = nextUser.emailVerified === true;
+      if (verified) {
+        unsubUserNotifs = subscribeUserNotifications(nextUser.uid, setUserNotifs);
+      }
       if (verified && emailLower === BOOTSTRAP_ADMIN_EMAIL) {
         setIsEditor(true);
         setIsAdmin(true);
         setEditorScopes(['all']);
-        unsubEdNotifs = subscribeEditorialNotifications(setEditorialNotifs);
+        unsubEdNotifs = subscribeEditorialNotifications(['all'], setEditorialNotifs);
       } else if (verified && emailLower) {
         const ed = await getEditorMember(emailLower);
         if (ed) {
           setIsEditor(true);
-          setIsAdmin(ed.role === 'admin');
+          setIsAdmin(ed.role === 'admin' && ed.scopes.includes('all'));
           setEditorScopes(ed.scopes);
-          unsubEdNotifs = subscribeEditorialNotifications(setEditorialNotifs);
+          unsubEdNotifs = subscribeEditorialNotifications(ed.scopes, setEditorialNotifs);
         } else {
           setIsEditor(false);
           setIsAdmin(false);
           setEditorScopes([]);
         }
+      } else {
+        setIsEditor(false);
+        setIsAdmin(false);
+        setEditorScopes([]);
       }
     });
 
@@ -273,6 +278,7 @@ export function App() {
               submissionId={route.id}
               user={user}
               isEditor={isEditor}
+              editorScopes={editorScopes}
               onNavigate={handleNavigate}
             />
           ))}

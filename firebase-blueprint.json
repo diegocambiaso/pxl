@@ -225,6 +225,7 @@
         "title": { "type": "string", "maxLength": 160 },
         "message": { "type": "string", "maxLength": 500 },
         "submissionId": { "type": "string", "maxLength": 128 },
+        "isCommercial": { "type": "boolean" },
         "read": { "type": "boolean" },
         "actorUid": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "maxLength": 64 }

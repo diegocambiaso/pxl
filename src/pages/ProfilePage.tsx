@@ -193,6 +193,34 @@ export function ProfilePage({
     try {
       const now = new Date().toISOString();
       const enabledTracks: Track[] = enableBoth ? ['contributor', 'agency'] : [primaryTrack];
+      const prevC = profile?.contributorProfile;
+      const sameArr = (a: string[], b: string[]) =>
+        a.length === b.length && a.every((v) => b.includes(v));
+      const cIdentityChanged =
+        prevC &&
+        prevC.verificationStatus === 'verified' &&
+        ((publicByline.trim() || displayName.trim()) !== prevC.publicByline ||
+          (contactEmail.trim() || activeUser.email || '') !== prevC.contactEmail ||
+          (portfolioUrl.trim() || '') !== (prevC.portfolioUrl || '') ||
+          (socialLinks.trim() || '') !== (prevC.socialLinks || '') ||
+          !sameArr(contribEditions, prevC.editions));
+      const nextCStatus = cIdentityChanged ? 'pending' : prevC?.verificationStatus || 'pending';
+
+      const prevA = profile?.agencyProfile;
+      const aNextSubTypes = submissionTypes.length ? submissionTypes : ['press_release'];
+      const aIdentityChanged =
+        prevA &&
+        prevA.verificationStatus === 'accredited' &&
+        (orgType !== prevA.orgType ||
+          orgName.trim() !== prevA.orgName ||
+          website.trim() !== prevA.website ||
+          (pressEmail.trim() || activeUser.email || '') !== prevA.pressEmail ||
+          (contactName.trim() || displayName.trim()) !== prevA.contactName ||
+          (representedBrands.trim() || '') !== (prevA.representedBrands || '') ||
+          !sameArr(agencyEditions, prevA.editions) ||
+          !sameArr(aNextSubTypes, prevA.submissionTypes));
+      const nextAStatus = aIdentityChanged ? 'pending' : prevA?.verificationStatus || 'pending';
+
       const nextProfile: UserProfile = {
         uid: activeUser.uid,
         email: (activeUser.email || '').toLowerCase(),
@@ -209,7 +237,7 @@ export function ProfilePage({
               timezone,
               languages: spokenLanguages
                 .split(',')
-                .map((s) => s.trim())
+                .map((s) => s.trim().slice(0, 16))
                 .filter(Boolean)
                 .slice(0, 8),
               editions: contribEditions,
@@ -219,7 +247,7 @@ export function ProfilePage({
               socialLinks: socialLinks.trim() || undefined,
               modality,
               indicativeRate: indicativeRate.trim() || undefined,
-              verificationStatus: profile?.contributorProfile?.verificationStatus || 'pending',
+              verificationStatus: nextCStatus,
             }
           : profile?.contributorProfile,
         agencyProfile: showAgency
@@ -236,7 +264,7 @@ export function ProfilePage({
               editions: agencyEditions,
               regions: regions.trim(),
               submissionTypes: submissionTypes.length ? submissionTypes : ['press_release'],
-              verificationStatus: profile?.agencyProfile?.verificationStatus || 'pending',
+              verificationStatus: nextAStatus,
             }
           : profile?.agencyProfile,
         createdAt: profile?.createdAt || now,

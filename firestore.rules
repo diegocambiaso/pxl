@@ -1,0 +1,746 @@
+rules_version = '2';
+
+// Assumed Data Model (matches ./firebase-blueprint.json):
+// - /users/{uid}: UserProfile (uid/email immutable; verificationStatus editor-only, cannot be cleared/reset by restricted owner;
+//     verified/accredited owners changing core identity/edition/type fields must reset verificationStatus to 'pending').
+// - /users/{uid}/editorialNotes/{noteId}: private editorial notes (scope 'all' editors only).
+// - /editors/{emailKey}: editorial team roster keyed by lowercase email (multi-admin lookup explicitly requested;
+//     diegocambiaso@gmail.com is the single protected bootstrap super-admin; role=='admin' requires scope 'all').
+// - /submissions/{submissionId}: pitches, articles, press releases, sponsored & advertising submissions.
+// - /submissions/{submissionId}/comments/{commentId}: visible owner/scoped-editor thread.
+// - /submissions/{submissionId}/internalNotes/{noteId}: private scoped-editor notes.
+// - /notifications/{notificationId}: in-app alerts routed by audience ('user'|'editorial'), targetEditions, and isCommercial.
+// - /adminConfig/{docId}: server-only webhook settings (Admin SDK only).
+//
+// Access Matrix:
+// - /users/{uid}: get: owner or scope 'all' editor; list: scope 'all' editor; create: verified owner (pending verif);
+//     update: verified owner (cannot remove profile map, cannot bypass restriction, core edits on verified/accredited reset to 'pending')
+//     or scope 'all' editor (ONLY verificationStatus + updatedAt); delete: denied.
+// - /users/{uid}/editorialNotes/{noteId}: get/list/create: scope 'all' editor (parent exists); update/delete: denied.
+// - /editors/{emailKey}: get: verified self (lowercase) or full admin; list: full admin;
+//     create/update/delete: full admin (emailKey == lowercase, bootstrap admin protected, admin role requires 'all' scope).
+// - /submissions/{submissionId}: get/list: owner or matching-scope editor; create: verified non-restricted owner (status == 'received');
+//     update: verified non-restricted owner (received/changes_requested only; immutable identity/type/track/targetEditions/confirmations/editorial fields; statusUpdatedAt locked unless resubmitting)
+//     or matching-scope editor (only status/publishedUrls/assignedEditorEmail/timestamps; publishedUrls keys restricted by edition scope); delete: denied.
+// - /submissions/{submissionId}/comments/{commentId}: get/list: submission owner or matching-scope editor;
+//     create: verified matching-scope editor (authorRole == 'editor') or verified non-restricted owner (authorRole == 'author'); update/delete: denied.
+// - /submissions/{submissionId}/internalNotes/{noteId}: get/list/create: matching-scope editor (parent exists); update/delete: denied.
+// - /notifications/{notificationId}: get/list/update(read only): verified recipient user or matching-scope editorial;
+//     create: verified non-restricted owner->editorial (mandatory submissionId, matching targetEditions & isCommercial)
+//     or scoped editor->user (matching submission/profile checks); delete: denied.
+// - /adminConfig/{docId}: denied.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isAuthenticated()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function userEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedEmail() && userEmailLower() == 'diegocambiaso@gmail.com';
+    }
+
+    function isEditor() {
+      return isBootstrapAdmin()
+        || (isVerifiedEmail() && exists(/databases/$(database)/documents/editors/$(userEmailLower())));
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin()
+        || (isVerifiedEmail()
+          && exists(/databases/$(database)/documents/editors/$(userEmailLower()))
+          && get(/databases/$(database)/documents/editors/$(userEmailLower())).data.get('role', '') == 'admin');
+    }
+
+    function editorScopes() {
+      return get(/databases/$(database)/documents/editors/$(userEmailLower())).data.get('scopes', []);
+    }
+
+    function hasScopeAll() {
+      return isBootstrapAdmin() || (isEditor() && 'all' in editorScopes());
+    }
+
+    function isFullAdmin() {
+      return isAdmin() && hasScopeAll();
+    }
+
+    function hasScopeEs() {
+      return hasScopeAll() || (isEditor() && 'es' in editorScopes());
+    }
+
+    function hasScopeIt() {
+      return hasScopeAll() || (isEditor() && 'it' in editorScopes());
+    }
+
+    function hasScopeCommercial() {
+      return hasScopeAll() || (isEditor() && 'commercial' in editorScopes());
+    }
+
+    function canEditorAccessSubmissionData(data) {
+      return hasScopeAll()
+        || (hasScopeEs() && 'pixelcoblog.com' in data.targetEditions)
+        || (hasScopeIt() && 'pixelco.it' in data.targetEditions)
+        || (hasScopeCommercial() && data.submissionType in ['sponsored', 'advertising']);
+    }
+
+    function canEditorAccessNotificationData(data) {
+      return hasScopeAll()
+        || (hasScopeEs() && 'pixelcoblog.com' in data.targetEditions)
+        || (hasScopeIt() && 'pixelco.it' in data.targetEditions)
+        || (hasScopeCommercial() && 'isCommercial' in data && data.isCommercial == true);
+    }
+
+    function canEditorUpdatePublishedUrls() {
+      return !('publishedUrls' in request.resource.data.diff(resource.data).affectedKeys())
+        || (
+          (request.resource.data.get('publishedUrls', {}).get('es', '') == resource.data.get('publishedUrls', {}).get('es', '') || hasScopeEs())
+          && (request.resource.data.get('publishedUrls', {}).get('it', '') == resource.data.get('publishedUrls', {}).get('it', '') || hasScopeIt())
+        );
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() <= 254
+        && email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?([.][a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*[.][a-zA-Z]{2,}$');
+    }
+
+    function isValidUrlMax(url, maxLen) {
+      return url is string
+        && url.size() >= 10
+        && url.size() <= maxLen
+        && url.matches('^https?://[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?([.][a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[0-9]{1,5})?([/?#][^\\s<>"]*)?$');
+    }
+
+    function isValidUrl(url) {
+      return isValidUrlMax(url, 1024);
+    }
+
+    function isValidIsoTimestamp(ts) {
+      return ts is string
+        && ts.size() >= 19
+        && ts.size() <= 64
+        && ts.matches('^20\\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d([.]\\d{1,6})?(Z|[+-](0[0-9]|1[0-4]):[0-5][0-9])$');
+    }
+
+    function isValidDocId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_-]{1,128}$');
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalUrlMax(data, field, maxLen) {
+      return !(field in data) || isValidUrlMax(data[field], maxLen);
+    }
+
+    function isValidLang(val) {
+      return val is string && val in ['es', 'it', 'en'];
+    }
+
+    function isValidEditions(list) {
+      return list is list
+        && list.size() >= 1
+        && list.size() <= 2
+        && list.toSet().size() == list.size()
+        && list.hasOnly(['pixelcoblog.com', 'pixelco.it']);
+    }
+
+    function isValidStrElem(list, idx, maxLen) {
+      return list.size() <= idx || (list[idx] is string && list[idx].size() >= 1 && list[idx].size() <= maxLen);
+    }
+
+    function isValidStringList8(list, maxLen) {
+      return list is list
+        && list.size() <= 8
+        && isValidStrElem(list, 0, maxLen)
+        && isValidStrElem(list, 1, maxLen)
+        && isValidStrElem(list, 2, maxLen)
+        && isValidStrElem(list, 3, maxLen)
+        && isValidStrElem(list, 4, maxLen)
+        && isValidStrElem(list, 5, maxLen)
+        && isValidStrElem(list, 6, maxLen)
+        && isValidStrElem(list, 7, maxLen);
+    }
+
+    function isValidStringList12(list, maxLen) {
+      return list is list
+        && list.size() <= 12
+        && isValidStrElem(list, 0, maxLen)
+        && isValidStrElem(list, 1, maxLen)
+        && isValidStrElem(list, 2, maxLen)
+        && isValidStrElem(list, 3, maxLen)
+        && isValidStrElem(list, 4, maxLen)
+        && isValidStrElem(list, 5, maxLen)
+        && isValidStrElem(list, 6, maxLen)
+        && isValidStrElem(list, 7, maxLen)
+        && isValidStrElem(list, 8, maxLen)
+        && isValidStrElem(list, 9, maxLen)
+        && isValidStrElem(list, 10, maxLen)
+        && isValidStrElem(list, 11, maxLen);
+    }
+
+    function isValidExternalLink(item) {
+      return item is map
+        && hasRequiredFields(item, ['label', 'url', 'kind'])
+        && hasOnlyAllowedFields(item, ['label', 'url', 'kind'])
+        && item.label is string && item.label.size() >= 1 && item.label.size() <= 120
+        && isValidUrl(item.url)
+        && item.kind in ['images', 'press_kit', 'document', 'source', 'other'];
+    }
+
+    function isValidLinkElem(list, idx) {
+      return list.size() <= idx || isValidExternalLink(list[idx]);
+    }
+
+    function isValidExternalLinks(list) {
+      return list is list
+        && list.size() <= 12
+        && isValidLinkElem(list, 0)
+        && isValidLinkElem(list, 1)
+        && isValidLinkElem(list, 2)
+        && isValidLinkElem(list, 3)
+        && isValidLinkElem(list, 4)
+        && isValidLinkElem(list, 5)
+        && isValidLinkElem(list, 6)
+        && isValidLinkElem(list, 7)
+        && isValidLinkElem(list, 8)
+        && isValidLinkElem(list, 9)
+        && isValidLinkElem(list, 10)
+        && isValidLinkElem(list, 11);
+    }
+
+    function isValidContributorProfile(cp) {
+      return cp is map
+        && hasRequiredFields(cp, [
+          'publicByline', 'contactEmail', 'country', 'timezone',
+          'languages', 'editions', 'categories', 'bio', 'modality', 'verificationStatus'
+        ])
+        && hasOnlyAllowedFields(cp, [
+          'publicByline', 'contactEmail', 'country', 'timezone',
+          'languages', 'editions', 'categories', 'bio', 'portfolioUrl',
+          'socialLinks', 'modality', 'indicativeRate', 'verificationStatus'
+        ])
+        && cp.publicByline is string && cp.publicByline.size() >= 1 && cp.publicByline.size() <= 120
+        && isValidEmail(cp.contactEmail)
+        && cp.country is string && cp.country.size() >= 1 && cp.country.size() <= 80
+        && cp.timezone is string && cp.timezone.size() >= 1 && cp.timezone.size() <= 80
+        && isValidStringList8(cp.languages, 16)
+        && isValidEditions(cp.editions)
+        && isValidStringList8(cp.categories, 64)
+        && cp.bio is string && cp.bio.size() >= 1 && cp.bio.size() <= 1500
+        && isOptionalUrlMax(cp, 'portfolioUrl', 500)
+        && isOptionalString(cp, 'socialLinks', 500)
+        && cp.modality in ['voluntary', 'paid', 'both']
+        && isOptionalString(cp, 'indicativeRate', 120)
+        && cp.verificationStatus in ['pending', 'verified', 'restricted'];
+    }
+
+    function isValidAgencyProfile(ap) {
+      return ap is map
+        && hasRequiredFields(ap, [
+          'orgType', 'orgName', 'website', 'contactName', 'contactRole',
+          'pressEmail', 'sectors', 'editions', 'regions', 'submissionTypes', 'verificationStatus'
+        ])
+        && hasOnlyAllowedFields(ap, [
+          'orgType', 'orgName', 'website', 'contactName', 'contactRole',
+          'pressEmail', 'phone', 'representedBrands', 'sectors', 'editions',
+          'regions', 'submissionTypes', 'verificationStatus'
+        ])
+        && ap.orgType in ['pr_agency', 'company', 'institution']
+        && ap.orgName is string && ap.orgName.size() >= 1 && ap.orgName.size() <= 160
+        && isValidUrlMax(ap.website, 500)
+        && ap.contactName is string && ap.contactName.size() >= 1 && ap.contactName.size() <= 120
+        && ap.contactRole is string && ap.contactRole.size() >= 1 && ap.contactRole.size() <= 120
+        && isValidEmail(ap.pressEmail)
+        && isOptionalString(ap, 'phone', 60)
+        && isOptionalString(ap, 'representedBrands', 1000)
+        && isValidStringList8(ap.sectors, 64)
+        && isValidEditions(ap.editions)
+        && ap.regions is string && ap.regions.size() >= 1 && ap.regions.size() <= 240
+        && ap.submissionTypes is list && ap.submissionTypes.size() >= 1 && ap.submissionTypes.size() <= 3
+        && ap.submissionTypes.toSet().size() == ap.submissionTypes.size()
+        && ap.submissionTypes.hasOnly(['press_release', 'sponsored', 'advertising'])
+        && ap.verificationStatus in ['pending', 'accredited', 'restricted'];
+    }
+
+    function isValidUserProfile(data) {
+      return hasRequiredFields(data, [
+          'uid', 'email', 'displayName', 'preferredLang',
+          'primaryTrack', 'enabledTracks', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'uid', 'email', 'displayName', 'photoURL', 'preferredLang',
+          'primaryTrack', 'enabledTracks', 'contributorProfile', 'agencyProfile',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() <= 128
+        && isValidEmail(data.email)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isOptionalUrlMax(data, 'photoURL', 1024)
+        && isValidLang(data.preferredLang)
+        && data.primaryTrack in ['contributor', 'agency']
+        && data.enabledTracks is list && data.enabledTracks.size() >= 1 && data.enabledTracks.size() <= 2
+        && data.enabledTracks.toSet().size() == data.enabledTracks.size()
+        && data.enabledTracks.hasOnly(['contributor', 'agency'])
+        && data.primaryTrack in data.enabledTracks
+        && (!('contributorProfile' in data) || isValidContributorProfile(data.contributorProfile))
+        && (!('agencyProfile' in data) || isValidAgencyProfile(data.agencyProfile))
+        && isValidIsoTimestamp(data.createdAt)
+        && isValidIsoTimestamp(data.updatedAt);
+    }
+
+    function userProfileVerificationPendingOnCreate(data) {
+      return (!('contributorProfile' in data) || data.contributorProfile.verificationStatus == 'pending')
+        && (!('agencyProfile' in data) || data.agencyProfile.verificationStatus == 'pending');
+    }
+
+    function existingAccountNotRestricted() {
+      return resource.data.get('contributorProfile', {}).get('verificationStatus', 'pending') != 'restricted'
+        && resource.data.get('agencyProfile', {}).get('verificationStatus', 'pending') != 'restricted';
+    }
+
+    function contribVerifSafeForOwner() {
+      return (!('contributorProfile' in resource.data)
+          && (!('contributorProfile' in request.resource.data)
+            || (existingAccountNotRestricted()
+              && request.resource.data.contributorProfile.verificationStatus == 'pending')))
+        || ('contributorProfile' in resource.data
+          && 'contributorProfile' in request.resource.data
+          && (
+            (request.resource.data.contributorProfile.verificationStatus == resource.data.contributorProfile.get('verificationStatus', 'pending')
+              && (resource.data.contributorProfile.get('verificationStatus', 'pending') != 'verified'
+                || (request.resource.data.contributorProfile.publicByline == resource.data.contributorProfile.publicByline
+                  && request.resource.data.contributorProfile.contactEmail == resource.data.contributorProfile.contactEmail
+                  && request.resource.data.contributorProfile.get('portfolioUrl', '') == resource.data.contributorProfile.get('portfolioUrl', '')
+                  && request.resource.data.contributorProfile.get('socialLinks', '') == resource.data.contributorProfile.get('socialLinks', '')
+                  && request.resource.data.contributorProfile.editions.toSet() == resource.data.contributorProfile.editions.toSet())))
+            || (resource.data.contributorProfile.get('verificationStatus', 'pending') == 'verified'
+              && request.resource.data.contributorProfile.verificationStatus == 'pending')
+          ));
+    }
+
+    function agencyVerifSafeForOwner() {
+      return (!('agencyProfile' in resource.data)
+          && (!('agencyProfile' in request.resource.data)
+            || (existingAccountNotRestricted()
+              && request.resource.data.agencyProfile.verificationStatus == 'pending')))
+        || ('agencyProfile' in resource.data
+          && 'agencyProfile' in request.resource.data
+          && (
+            (request.resource.data.agencyProfile.verificationStatus == resource.data.agencyProfile.get('verificationStatus', 'pending')
+              && (resource.data.agencyProfile.get('verificationStatus', 'pending') != 'accredited'
+                || (request.resource.data.agencyProfile.orgType == resource.data.agencyProfile.orgType
+                  && request.resource.data.agencyProfile.orgName == resource.data.agencyProfile.orgName
+                  && request.resource.data.agencyProfile.website == resource.data.agencyProfile.website
+                  && request.resource.data.agencyProfile.pressEmail == resource.data.agencyProfile.pressEmail
+                  && request.resource.data.agencyProfile.contactName == resource.data.agencyProfile.contactName
+                  && request.resource.data.agencyProfile.get('representedBrands', '') == resource.data.agencyProfile.get('representedBrands', '')
+                  && request.resource.data.agencyProfile.editions.toSet() == resource.data.agencyProfile.editions.toSet()
+                  && request.resource.data.agencyProfile.submissionTypes.toSet() == resource.data.agencyProfile.submissionTypes.toSet())))
+            || (resource.data.agencyProfile.get('verificationStatus', 'pending') == 'accredited'
+              && request.resource.data.agencyProfile.verificationStatus == 'pending')
+          ));
+    }
+
+    function editorOnlyChangesVerification() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contributorProfile', 'agencyProfile', 'updatedAt'])
+        && (!('contributorProfile' in request.resource.data.diff(resource.data).affectedKeys())
+          || ('contributorProfile' in resource.data
+            && 'contributorProfile' in request.resource.data
+            && request.resource.data.contributorProfile.diff(resource.data.contributorProfile).affectedKeys().hasOnly(['verificationStatus'])))
+        && (!('agencyProfile' in request.resource.data.diff(resource.data).affectedKeys())
+          || ('agencyProfile' in resource.data
+            && 'agencyProfile' in request.resource.data
+            && request.resource.data.agencyProfile.diff(resource.data.agencyProfile).affectedKeys().hasOnly(['verificationStatus'])));
+    }
+
+    function isNotRestrictedAccount() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        || (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('contributorProfile', {}).get('verificationStatus', 'pending') != 'restricted'
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('agencyProfile', {}).get('verificationStatus', 'pending') != 'restricted'
+        );
+    }
+
+    function isValidProfileEditorialNote(data) {
+      return hasRequiredFields(data, ['authorUid', 'authorEmail', 'authorName', 'body', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['authorUid', 'authorEmail', 'authorName', 'body', 'createdAt'])
+        && data.authorUid is string && data.authorUid.size() <= 128
+        && isValidEmail(data.authorEmail)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 3000
+        && isValidIsoTimestamp(data.createdAt);
+    }
+
+    function isValidEditorMember(data) {
+      return hasRequiredFields(data, ['email', 'name', 'role', 'scopes', 'addedBy', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['email', 'name', 'role', 'scopes', 'addedBy', 'createdAt', 'updatedAt'])
+        && isValidEmail(data.email)
+        && data.email == data.email.lower()
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.role in ['admin', 'editor']
+        && data.scopes is list && data.scopes.size() >= 1 && data.scopes.size() <= 4
+        && data.scopes.toSet().size() == data.scopes.size()
+        && data.scopes.hasOnly(['all', 'es', 'it', 'commercial'])
+        && (data.role != 'admin' || 'all' in data.scopes)
+        && isValidEmail(data.addedBy)
+        && isValidIsoTimestamp(data.createdAt)
+        && isValidIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidPublishedUrls(urls) {
+      return urls is map
+        && hasOnlyAllowedFields(urls, ['es', 'it'])
+        && isOptionalUrlMax(urls, 'es', 1024)
+        && isOptionalUrlMax(urls, 'it', 1024);
+    }
+
+    function isValidTrackTypeModality(data) {
+      return (data.track == 'contributor'
+          && data.submissionType in ['pitch', 'article']
+          && data.modality in ['voluntary', 'paid', 'open']
+          && data.hasEmbargo == false
+          && data.offersReviewUnit == false
+          && data.offersDemo == false
+          && data.offersSpokesperson == false
+          && !('pressContactNotes' in data)
+          && !('commercialBudget' in data)
+          && !('brandOrClient' in data)
+          && !('desiredDates' in data)
+          && !('marketRegion' in data))
+        || (data.track == 'agency'
+          && ((data.submissionType == 'press_release' && data.modality == 'editorial_free')
+            || (data.submissionType == 'sponsored' && data.modality == 'sponsored')
+            || (data.submissionType == 'advertising' && data.modality == 'advertising')));
+    }
+
+    function isValidEmbargoFields(data) {
+      return (data.hasEmbargo == false
+          && !('embargoDateTime' in data)
+          && !('embargoTimezone' in data)
+          && !('embargoInstantIso' in data))
+        || (data.hasEmbargo == true
+          && 'embargoDateTime' in data && data.embargoDateTime is string && data.embargoDateTime.size() >= 10 && data.embargoDateTime.size() <= 40
+          && 'embargoTimezone' in data && data.embargoTimezone is string && data.embargoTimezone.size() >= 3 && data.embargoTimezone.size() <= 80
+          && 'embargoInstantIso' in data && isValidIsoTimestamp(data.embargoInstantIso));
+    }
+
+    function isValidSubmission(data) {
+      return hasRequiredFields(data, [
+          'ownerId', 'ownerEmail', 'ownerName', 'track', 'submissionType', 'modality',
+          'targetEditions', 'contentLanguage', 'allowCrossEditionTranslation', 'category',
+          'title', 'excerpt', 'bodyMarkdown', 'tags', 'externalLinks', 'hasEmbargo',
+          'offersReviewUnit', 'offersDemo', 'offersSpokesperson', 'aiDisclosure',
+          'originalityConfirmed', 'policyAccepted', 'status', 'statusUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'ownerEmail', 'ownerName', 'track', 'submissionType', 'modality',
+          'indicativeRate', 'commercialBudget', 'desiredDates', 'brandOrClient', 'marketRegion',
+          'targetEditions', 'contentLanguage', 'allowCrossEditionTranslation', 'category',
+          'title', 'excerpt', 'bodyMarkdown', 'tags', 'externalLinks',
+          'hasEmbargo', 'embargoDateTime', 'embargoTimezone', 'embargoInstantIso',
+          'offersReviewUnit', 'offersDemo', 'offersSpokesperson', 'pressContactNotes',
+          'aiDisclosure', 'aiDisclosureDetails', 'originalityConfirmed', 'conflictOfInterest',
+          'policyAccepted', 'status', 'publishedUrls', 'assignedEditorEmail',
+          'statusUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && isValidEmail(data.ownerEmail)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120
+        && data.track in ['contributor', 'agency']
+        && data.submissionType in ['pitch', 'article', 'press_release', 'sponsored', 'advertising']
+        && data.modality in ['voluntary', 'paid', 'open', 'editorial_free', 'sponsored', 'advertising']
+        && isValidTrackTypeModality(data)
+        && isOptionalString(data, 'indicativeRate', 160)
+        && isOptionalString(data, 'commercialBudget', 160)
+        && isOptionalString(data, 'desiredDates', 160)
+        && isOptionalString(data, 'brandOrClient', 160)
+        && isOptionalString(data, 'marketRegion', 160)
+        && isValidEditions(data.targetEditions)
+        && isValidLang(data.contentLanguage)
+        && data.allowCrossEditionTranslation is bool
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 220
+        && data.excerpt is string && data.excerpt.size() >= 1 && data.excerpt.size() <= 600
+        && data.bodyMarkdown is string && data.bodyMarkdown.size() >= 1 && data.bodyMarkdown.size() <= 50000
+        && isValidStringList12(data.tags, 48)
+        && isValidExternalLinks(data.externalLinks)
+        && data.hasEmbargo is bool
+        && isOptionalString(data, 'embargoDateTime', 40)
+        && isOptionalString(data, 'embargoTimezone', 80)
+        && isOptionalString(data, 'embargoInstantIso', 64)
+        && isValidEmbargoFields(data)
+        && data.offersReviewUnit is bool
+        && data.offersDemo is bool
+        && data.offersSpokesperson is bool
+        && isOptionalString(data, 'pressContactNotes', 800)
+        && data.aiDisclosure in ['none', 'assisted_human_verified', 'includes_synthetic_media']
+        && isOptionalString(data, 'aiDisclosureDetails', 1000)
+        && data.originalityConfirmed is bool
+        && isOptionalString(data, 'conflictOfInterest', 800)
+        && data.policyAccepted is bool
+        && data.status in ['received', 'in_review', 'changes_requested', 'approved', 'published', 'rejected']
+        && (!('publishedUrls' in data) || isValidPublishedUrls(data.publishedUrls))
+        && (!('assignedEditorEmail' in data) || (isValidEmail(data.assignedEditorEmail) && data.assignedEditorEmail == data.assignedEditorEmail.lower()))
+        && isValidIsoTimestamp(data.statusUpdatedAt)
+        && isValidIsoTimestamp(data.createdAt)
+        && isValidIsoTimestamp(data.updatedAt);
+    }
+
+    function canAccessSubmission(submissionId) {
+      return isValidDocId(submissionId)
+        && exists(/databases/$(database)/documents/submissions/$(submissionId))
+        && (get(/databases/$(database)/documents/submissions/$(submissionId)).data.ownerId == request.auth.uid
+          || canEditorAccessSubmissionData(get(/databases/$(database)/documents/submissions/$(submissionId)).data));
+    }
+
+    function isValidSubmissionComment(data) {
+      return hasRequiredFields(data, ['authorUid', 'authorName', 'authorRole', 'body', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['authorUid', 'authorName', 'authorRole', 'body', 'createdAt'])
+        && data.authorUid is string && data.authorUid.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.authorRole in ['author', 'editor']
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 4000
+        && isValidIsoTimestamp(data.createdAt);
+    }
+
+    function isValidInternalNote(data) {
+      return hasRequiredFields(data, ['authorUid', 'authorEmail', 'authorName', 'body', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['authorUid', 'authorEmail', 'authorName', 'body', 'createdAt'])
+        && data.authorUid is string && data.authorUid.size() <= 128
+        && isValidEmail(data.authorEmail)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 4000
+        && isValidIsoTimestamp(data.createdAt);
+    }
+
+    function isValidNotification(data) {
+      return hasRequiredFields(data, [
+          'audience', 'recipientUid', 'targetEditions', 'type',
+          'title', 'message', 'read', 'actorUid', 'createdAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'audience', 'recipientUid', 'targetEditions', 'type',
+          'title', 'message', 'submissionId', 'isCommercial', 'read', 'actorUid', 'createdAt'
+        ])
+        && data.audience in ['user', 'editorial']
+        && data.recipientUid is string && data.recipientUid.size() >= 1 && data.recipientUid.size() <= 128
+        && isValidEditions(data.targetEditions)
+        && data.type in ['submission_created', 'status_changed', 'comment_added', 'profile_verified']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && (!('submissionId' in data) || isValidDocId(data.submissionId))
+        && (!('isCommercial' in data) || data.isCommercial is bool)
+        && data.read is bool
+        && data.actorUid is string && data.actorUid.size() <= 128
+        && isValidIsoTimestamp(data.createdAt);
+    }
+
+    function isValidAssigneeUpdate() {
+      return areImmutableFieldsUnchanged(['assignedEditorEmail'])
+        || ('assignedEditorEmail' in request.resource.data && request.resource.data.assignedEditorEmail == userEmailLower())
+        || (isFullAdmin() && (!('assignedEditorEmail' in request.resource.data)
+          || request.resource.data.assignedEditorEmail == 'diegocambiaso@gmail.com'
+          || exists(/databases/$(database)/documents/editors/$(request.resource.data.assignedEditorEmail))));
+    }
+
+    match /users/{uid} {
+      allow get: if isOwner(uid) || hasScopeAll();
+      allow list: if hasScopeAll();
+      allow create: if isVerifiedEmail()
+        && isOwner(uid)
+        && isValidUserProfile(request.resource.data)
+        && request.resource.data.uid == uid
+        && request.resource.data.email == userEmailLower()
+        && userProfileVerificationPendingOnCreate(request.resource.data);
+      allow update: if isVerifiedEmail()
+        && isValidUserProfile(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid', 'email', 'createdAt'])
+        && (
+          (isOwner(uid) && contribVerifSafeForOwner() && agencyVerifSafeForOwner())
+          || (hasScopeAll() && editorOnlyChangesVerification())
+        );
+      allow delete: if false;
+
+      match /editorialNotes/{noteId} {
+        allow get, list: if hasScopeAll();
+        allow create: if hasScopeAll()
+          && exists(/databases/$(database)/documents/users/$(uid))
+          && isValidProfileEditorialNote(request.resource.data)
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorEmail == userEmailLower();
+        allow update, delete: if false;
+      }
+    }
+
+    match /editors/{emailKey} {
+      allow get: if (isVerifiedEmail() && userEmailLower() == emailKey) || isFullAdmin();
+      allow list: if isFullAdmin();
+      allow create: if isFullAdmin()
+        && emailKey == emailKey.lower()
+        && emailKey != 'diegocambiaso@gmail.com'
+        && isValidEditorMember(request.resource.data)
+        && request.resource.data.email == emailKey
+        && request.resource.data.addedBy == userEmailLower();
+      allow update: if isFullAdmin()
+        && emailKey == emailKey.lower()
+        && emailKey != 'diegocambiaso@gmail.com'
+        && isValidEditorMember(request.resource.data)
+        && areImmutableFieldsUnchanged(['email', 'createdAt'])
+        && request.resource.data.addedBy == userEmailLower();
+      allow delete: if isFullAdmin()
+        && emailKey == emailKey.lower()
+        && emailKey != 'diegocambiaso@gmail.com';
+    }
+
+    match /submissions/{submissionId} {
+      allow get, list: if isAuthenticated()
+        && (resource.data.ownerId == request.auth.uid
+          || canEditorAccessSubmissionData(resource.data));
+      allow create: if isVerifiedEmail()
+        && isValidSubmission(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerEmail == userEmailLower()
+        && isNotRestrictedAccount()
+        && request.resource.data.status == 'received'
+        && !('publishedUrls' in request.resource.data)
+        && !('assignedEditorEmail' in request.resource.data)
+        && request.resource.data.originalityConfirmed == true
+        && request.resource.data.policyAccepted == true;
+      allow update: if isVerifiedEmail()
+        && isValidSubmission(request.resource.data)
+        && (
+          (isOwner(resource.data.ownerId)
+            && isNotRestrictedAccount()
+            && areImmutableFieldsUnchanged(['ownerId', 'ownerEmail', 'ownerName', 'track', 'submissionType', 'targetEditions', 'publishedUrls', 'assignedEditorEmail', 'createdAt'])
+            && request.resource.data.originalityConfirmed == true
+            && request.resource.data.policyAccepted == true
+            && resource.data.status in ['received', 'changes_requested']
+            && (
+              (request.resource.data.status == resource.data.status && areImmutableFieldsUnchanged(['statusUpdatedAt']))
+              || (resource.data.status == 'changes_requested' && request.resource.data.status == 'received')
+            ))
+          || (canEditorAccessSubmissionData(resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'publishedUrls', 'assignedEditorEmail', 'statusUpdatedAt', 'updatedAt'])
+            && canEditorUpdatePublishedUrls()
+            && isValidAssigneeUpdate())
+        );
+      allow delete: if false;
+
+      match /comments/{commentId} {
+        allow get, list: if isAuthenticated() && canAccessSubmission(submissionId);
+        allow create: if isVerifiedEmail()
+          && canAccessSubmission(submissionId)
+          && isValidSubmissionComment(request.resource.data)
+          && request.resource.data.authorUid == request.auth.uid
+          && (
+            (canEditorAccessSubmissionData(get(/databases/$(database)/documents/submissions/$(submissionId)).data)
+              && request.resource.data.authorRole == 'editor')
+            || (get(/databases/$(database)/documents/submissions/$(submissionId)).data.ownerId == request.auth.uid
+              && isNotRestrictedAccount()
+              && request.resource.data.authorRole == 'author')
+          );
+        allow update, delete: if false;
+      }
+
+      match /internalNotes/{noteId} {
+        allow get, list: if isValidDocId(submissionId)
+          && exists(/databases/$(database)/documents/submissions/$(submissionId))
+          && canEditorAccessSubmissionData(get(/databases/$(database)/documents/submissions/$(submissionId)).data);
+        allow create: if isValidDocId(submissionId)
+          && exists(/databases/$(database)/documents/submissions/$(submissionId))
+          && canEditorAccessSubmissionData(get(/databases/$(database)/documents/submissions/$(submissionId)).data)
+          && isValidInternalNote(request.resource.data)
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorEmail == userEmailLower();
+        allow update, delete: if false;
+      }
+    }
+
+    match /notifications/{notificationId} {
+      allow get, list: if isVerifiedEmail()
+        && (
+          (resource.data.audience == 'user' && resource.data.recipientUid == request.auth.uid)
+          || (resource.data.audience == 'editorial' && canEditorAccessNotificationData(resource.data))
+        );
+      allow create: if isVerifiedEmail()
+        && isValidNotification(request.resource.data)
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.read == false
+        && (
+          (request.resource.data.audience == 'editorial'
+            && request.resource.data.recipientUid == 'editorial'
+            && request.resource.data.type in ['submission_created', 'comment_added']
+            && isNotRestrictedAccount()
+            && 'submissionId' in request.resource.data
+            && 'isCommercial' in request.resource.data
+            && isValidDocId(request.resource.data.submissionId)
+            && exists(/databases/$(database)/documents/submissions/$(request.resource.data.submissionId))
+            && get(/databases/$(database)/documents/submissions/$(request.resource.data.submissionId)).data.ownerId == request.auth.uid
+            && request.resource.data.targetEditions == get(/databases/$(database)/documents/submissions/$(request.resource.data.submissionId)).data.targetEditions
+            && request.resource.data.isCommercial == (get(/databases/$(database)/documents/submissions/$(request.resource.data.submissionId)).data.submissionType in ['sponsored', 'advertising']))
+          || (request.resource.data.audience == 'user'
+            && request.resource.data.recipientUid != 'editorial'
+            && (
+              (request.resource.data.type == 'profile_verified'
+                && hasScopeAll()
+                && isValidDocId(request.resource.data.recipientUid)
+                && exists(/databases/$(database)/documents/users/$(request.resource.data.recipientUid)))
+              || (request.resource.data.type in ['status_changed', 'comment_added']
+                && 'submissionId' in request.resource.data
+                && 'isCommercial' in request.resource.data
+                && isValidDocId(request.resource.data.submissionId)
+                && exists(/databases/$(database)/documents/submissions/$(request.resource.data.submissionId))
+                && canEditorAccessSubmissionData(get(/databases/$(database)/documents/submissions/$(request.resource.data.submissionId)).data)
+                && get(/databases/$(database)/documents/submissions/$(request.resource.data.submissionId)).data.ownerId == request.resource.data.recipientUid
+                && request.resource.data.targetEditions == get(/databases/$(database)/documents/submissions/$(request.resource.data.submissionId)).data.targetEditions
+                && request.resource.data.isCommercial == (get(/databases/$(database)/documents/submissions/$(request.resource.data.submissionId)).data.submissionType in ['sponsored', 'advertising']))
+            ))
+        );
+      allow update: if isVerifiedEmail()
+        && (
+          (resource.data.audience == 'user' && resource.data.recipientUid == request.auth.uid)
+          || (resource.data.audience == 'editorial' && canEditorAccessNotificationData(resource.data))
+        )
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read is bool;
+      allow delete: if false;
+    }
+
+    match /adminConfig/{docId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

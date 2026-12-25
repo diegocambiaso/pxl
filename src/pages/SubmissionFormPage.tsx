@@ -241,7 +241,7 @@ export function SubmissionFormPage({
 
       const tags = tagsRaw
         .split(',')
-        .map((s) => s.trim())
+        .map((s) => s.trim().slice(0, 48))
         .filter(Boolean)
         .slice(0, 12);
 
@@ -249,11 +249,11 @@ export function SubmissionFormPage({
         track,
         submissionType,
         modality,
-        indicativeRate: indicativeRate.trim() || undefined,
-        commercialBudget: commercialBudget.trim() || undefined,
-        desiredDates: desiredDates.trim() || undefined,
-        brandOrClient: brandOrClient.trim() || undefined,
-        marketRegion: marketRegion.trim() || undefined,
+        indicativeRate: track === 'contributor' ? indicativeRate.trim() || undefined : undefined,
+        commercialBudget: track === 'agency' ? commercialBudget.trim() || undefined : undefined,
+        desiredDates: track === 'agency' ? desiredDates.trim() || undefined : undefined,
+        brandOrClient: track === 'agency' ? brandOrClient.trim() || undefined : undefined,
+        marketRegion: track === 'agency' ? marketRegion.trim() || undefined : undefined,
         targetEditions,
         contentLanguage,
         allowCrossEditionTranslation,
@@ -384,6 +384,7 @@ export function SubmissionFormPage({
               <select
                 id="sub-type"
                 className="px-select"
+                disabled={Boolean(editingSubmission)}
                 value={submissionType}
                 onChange={(e) => handleTypeChange(e.target.value as SubmissionType)}
               >
@@ -538,6 +539,7 @@ export function SubmissionFormPage({
               <button
                 key={ed}
                 type="button"
+                disabled={Boolean(editingSubmission)}
                 className={`px-pill-option ${targetEditions.includes(ed) ? 'is-selected' : ''}`}
                 aria-pressed={targetEditions.includes(ed)}
                 onClick={() => toggleEdition(ed)}

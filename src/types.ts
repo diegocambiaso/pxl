@@ -227,6 +227,7 @@ export interface AppNotification {
   title: string;
   message: string;
   submissionId?: string;
+  isCommercial?: boolean;
   read: boolean;
   actorUid: string;
   createdAt: string;

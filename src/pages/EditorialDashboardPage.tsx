@@ -23,7 +23,7 @@ import type { Translations } from '../i18n/translations';
 import {
   addProfileEditorialNote,
   removeEditorMember,
-  subscribeAllSubmissions,
+  subscribeScopedSubmissions,
   subscribeAllUsers,
   subscribeEditors,
   subscribeProfileEditorialNotes,
@@ -113,27 +113,29 @@ export function EditorialDashboardPage({
   const [whMessage, setWhMessage] = useState('');
   const [whError, setWhError] = useState('');
 
-  useEffect(() => {
-    if (!isEditor) return;
-    const u1 = subscribeAllSubmissions(setSubmissions);
-    const u2 = subscribeAllUsers(setUsers);
-    const u3 = subscribeEditors(setEditors);
-    return () => {
-      u1();
-      u2();
-      u3();
-    };
-  }, [isEditor]);
+  const hasScopeAll = editorScopes.includes('all');
 
   useEffect(() => {
-    if (!selectedUser || !isEditor) {
+    if (!isEditor) return;
+    const u1 = subscribeScopedSubmissions(editorScopes, setSubmissions);
+    const u2 = hasScopeAll ? subscribeAllUsers(setUsers) : undefined;
+    const u3 = isAdmin && hasScopeAll ? subscribeEditors(setEditors) : undefined;
+    return () => {
+      u1();
+      u2?.();
+      u3?.();
+    };
+  }, [isEditor, isAdmin, editorScopes, hasScopeAll]);
+
+  useEffect(() => {
+    if (!selectedUser || !hasScopeAll) {
       setProfileNotes([]);
       return;
     }
     setContribVerif(selectedUser.contributorProfile?.verificationStatus || 'pending');
     setAgencyVerif(selectedUser.agencyProfile?.verificationStatus || 'pending');
     return subscribeProfileEditorialNotes(selectedUser.uid, setProfileNotes);
-  }, [selectedUser, isEditor]);
+  }, [selectedUser, hasScopeAll]);
 
   useEffect(() => {
     if (!isAdmin || tab !== 'settings') return;
@@ -202,11 +204,12 @@ export function EditorialDashboardPage({
   const handleSaveEditor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!edEmail.trim() || !edName.trim()) return;
+    if (edRole !== 'admin' && edScopes.length === 0) return;
     await upsertEditorMember({
       email: edEmail,
       name: edName,
       role: edRole,
-      scopes: edScopes.length ? edScopes : ['all'],
+      scopes: edRole === 'admin' ? ['all'] : edScopes,
       addedBy: (user.email || '').toLowerCase(),
     });
     setEdEmail('');
@@ -285,14 +288,16 @@ export function EditorialDashboardPage({
         >
           {t.editorial.tabQueue} ({submissions.length})
         </button>
-        <button
-          type="button"
-          className={`px-tab ${tab === 'directory' ? 'is-active' : ''}`}
-          onClick={() => setTab('directory')}
-        >
-          <Users size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} aria-hidden="true" />
-          {t.editorial.tabDirectory} ({users.length})
-        </button>
+        {hasScopeAll && (
+          <button
+            type="button"
+            className={`px-tab ${tab === 'directory' ? 'is-active' : ''}`}
+            onClick={() => setTab('directory')}
+          >
+            <Users size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} aria-hidden="true" />
+            {t.editorial.tabDirectory} ({users.length})
+          </button>
+        )}
         {isAdmin && (
           <button
             type="button"
@@ -481,7 +486,7 @@ export function EditorialDashboardPage({
         </div>
       )}
 
-      {tab === 'directory' && (
+      {tab === 'directory' && hasScopeAll && (
         <div className="px-stack">
           <div className="px-pill-grid">
             {(['all', 'contributor', 'agency'] as const).map((k) => (
@@ -732,7 +737,13 @@ export function EditorialDashboardPage({
                     id="ed-role"
                     className="px-select"
                     value={edRole}
-                    onChange={(e) => setEdRole(e.target.value as EditorRole)}
+                    onChange={(e) => {
+                      const nextRole = e.target.value as EditorRole;
+                      setEdRole(nextRole);
+                      if (nextRole === 'admin') {
+                        setEdScopes(['all']);
+                      }
+                    }}
                   >
                     <option value="editor">Editor</option>
                     <option value="admin">Admin</option>
@@ -746,6 +757,7 @@ export function EditorialDashboardPage({
                     <button
                       key={sc}
                       type="button"
+                      disabled={edRole === 'admin' && sc === 'all'}
                       className={`px-pill-option ${edScopes.includes(sc) ? 'is-selected' : ''}`}
                       onClick={() => toggleScope(sc)}
                     >

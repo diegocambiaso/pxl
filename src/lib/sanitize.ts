@@ -136,7 +136,7 @@ export function exportWordPressGutenbergHtml(sub: Submission): string {
     } else if (token.type === 'list') {
       const tag = token.ordered ? 'ol' : 'ul';
       const items = token.items
-        .map((item) => `<li>${sanitizeInlineHtmlForExport(marked.parseInline(item.text) as string)}</li>`)
+        .map((item: { text: string }) => `<li>${sanitizeInlineHtmlForExport(marked.parseInline(item.text) as string)}</li>`)
         .join('');
       lines.push(`<!-- wp:list${token.ordered ? ' {"ordered":true}' : ''} -->`);
       lines.push(`<${tag}>${items}</${tag}>`);

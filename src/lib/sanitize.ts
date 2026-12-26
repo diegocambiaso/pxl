@@ -152,15 +152,46 @@ export function exportWordPressGutenbergHtml(sub: Submission): string {
     }
   }
 
+  const isCommercial = sub.submissionType === 'sponsored' || sub.submissionType === 'advertising';
+  const expLang = sub.contentLanguage || 'es';
+  const expCopy =
+    expLang === 'it'
+      ? {
+          materials: 'Materiali e fonti',
+          sponsored: `Contenuto sponsorizzato realizzato in collaborazione con ${sub.brandOrClient || sub.ownerName}.`,
+          aiSynthetic:
+            'Avviso IA: Questo contenuto include risorse visive o multimediali generate o modificate con IA, soggette a verifica editoriale.',
+          aiAssisted:
+            'Avviso IA: Sono stati utilizzati strumenti di IA come supporto; tutti i dati e i testi sono stati rivisti e verificati da esseri umani.',
+        }
+      : expLang === 'en'
+        ? {
+            materials: 'Materials & sources',
+            sponsored: `Sponsored content produced in collaboration with ${sub.brandOrClient || sub.ownerName}.`,
+            aiSynthetic:
+              'AI notice: This piece includes visual or multimedia assets generated or substantially modified with AI, subject to editorial review.',
+            aiAssisted:
+              'AI notice: Generative AI tools were used as editorial support; all facts and copy were reviewed and verified by humans.',
+          }
+        : {
+            materials: 'Materiales y fuentes',
+            sponsored: `Contenido patrocinado elaborado en colaboración con ${sub.brandOrClient || sub.ownerName}.`,
+            aiSynthetic:
+              'Aviso de IA: Esta pieza incluye recursos visuales o multimedia generados o modificados con IA, sujetos a verificación editorial.',
+            aiAssisted:
+              'Aviso de IA: Se utilizaron herramientas de IA como apoyo y todo el contenido fue revisado y verificado por humanos.',
+          };
+
   if (sub.externalLinks.length > 0) {
     lines.push('<!-- wp:heading {"level":3} -->');
-    lines.push('<h3 class="wp-block-heading">Materiales y fuentes</h3>');
+    lines.push(`<h3 class="wp-block-heading">${expCopy.materials}</h3>`);
     lines.push('<!-- /wp:heading -->');
+    const relAttr = isCommercial ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
     const items = sub.externalLinks
       .filter((l) => isSafeHttpsUrl(l.url))
       .map(
         (l) =>
-          `<li><a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)}</a> (${escapeHtml(l.kind)})</li>`,
+          `<li><a href="${escapeHtml(l.url)}" target="_blank" rel="${relAttr}">${escapeHtml(l.label)}</a> (${escapeHtml(l.kind)})</li>`,
       )
       .join('');
     lines.push('<!-- wp:list -->');
@@ -170,17 +201,15 @@ export function exportWordPressGutenbergHtml(sub: Submission): string {
 
   if (sub.submissionType === 'sponsored') {
     lines.push('<!-- wp:paragraph {"className":"px-disclosure-sponsored"} -->');
-    lines.push(
-      `<p class="px-disclosure-sponsored"><em>Contenido patrocinado elaborado en colaboración con ${escapeHtml(sub.brandOrClient || sub.ownerName)}.</em></p>`,
-    );
+    lines.push(`<p class="px-disclosure-sponsored"><em>${escapeHtml(expCopy.sponsored)}</em></p>`);
     lines.push('<!-- /wp:paragraph -->', '');
   }
 
   if (sub.aiDisclosure !== 'none') {
     const label =
       sub.aiDisclosure === 'includes_synthetic_media'
-        ? 'Aviso de IA: Esta pieza incluye recursos visuales o multimedia generados o modificados con IA, sujetos a verificación editorial.'
-        : 'Aviso de IA: Se utilizaron herramientas de IA como apoyo y todo el contenido fue revisado y verificado por humanos.';
+        ? expCopy.aiSynthetic
+        : expCopy.aiAssisted;
     const extra = sub.aiDisclosureDetails ? ` ${escapeHtml(sub.aiDisclosureDetails)}` : '';
     lines.push('<!-- wp:paragraph {"className":"px-disclosure-ai"} -->');
     lines.push(`<p class="px-disclosure-ai"><em>${label}${extra}</em></p>`);

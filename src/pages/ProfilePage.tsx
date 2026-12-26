@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
   COMMON_TIMEZONES,
@@ -17,6 +17,7 @@ import type { Translations } from '../i18n/translations';
 import { saveUserProfile } from '../lib/firestore';
 import { attachAriaValidationSync } from '../lib/formValidation';
 import { VerificationBadge } from '../components/StatusBadges';
+import { PixelcoSlash } from '../components/PixelcoLogo';
 
 interface ProfilePageProps {
   t: Translations;
@@ -286,9 +287,12 @@ export function ProfilePage({
 
   return (
     <div className="px-container" style={{ maxWidth: 920 }}>
-      <header className="px-stack-sm" style={{ marginBottom: 24 }}>
-        <span className="px-eyebrow">pixelcoblog.com · pixelco.it</span>
-        <h1 style={{ fontSize: 'clamp(1.7rem, 3vw, 2.2rem)' }}>{t.profile.title}</h1>
+      <header className="px-page-header">
+        <span className="px-kicker px-mono">
+          <PixelcoSlash />
+          pixelcoblog.com · pixelco.it
+        </span>
+        <h1 className="px-page-title">{t.profile.title}</h1>
         <p className="px-muted">{t.profile.subtitle}</p>
         {profile && (
           <div className="px-badges" style={{ marginTop: 4 }}>
@@ -317,7 +321,7 @@ export function ProfilePage({
       {savedOk && (
         <div className="px-alert px-alert-ok px-between" role="status" style={{ marginBottom: 16 }}>
           <span className="px-row" style={{ gap: 8 }}>
-            <CheckCircle2 size={18} aria-hidden="true" />
+            <CheckCircle2 size={16} strokeWidth={1.5} className="px-icon-ok" aria-hidden="true" />
             {t.profile.savedOk}
           </span>
           <button
@@ -326,7 +330,7 @@ export function ProfilePage({
             onClick={() => onNavigate({ page: 'submit', track: primaryTrack })}
           >
             {t.profile.goToSubmit}
-            <ArrowRight size={14} aria-hidden="true" />
+            <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -380,7 +384,7 @@ export function ProfilePage({
                 data-error="prof-displayName-err"
               />
               <div id="prof-displayName-err" className="px-error-msg">
-                <span role="img" aria-label="Error">!</span> {t.submissionForm.errorRequired}
+                <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorRequired}
               </div>
             </div>
             <div className="px-field">
@@ -420,7 +424,7 @@ export function ProfilePage({
                   data-error="c-byline-err"
                 />
                 <div id="c-byline-err" className="px-error-msg">
-                  <span role="img" aria-label="Error">!</span> {t.submissionForm.errorRequired}
+                  <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorRequired}
                 </div>
               </div>
               <div className="px-field">
@@ -438,7 +442,7 @@ export function ProfilePage({
                   data-error="c-email-err"
                 />
                 <div id="c-email-err" className="px-error-msg">
-                  <span role="img" aria-label="Error">!</span> {t.submissionForm.errorEmail}
+                  <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorEmail}
                 </div>
               </div>
               <div className="px-field">
@@ -456,7 +460,7 @@ export function ProfilePage({
                   data-error="c-country-err"
                 />
                 <div id="c-country-err" className="px-error-msg">
-                  <span role="img" aria-label="Error">!</span> {t.submissionForm.errorRequired}
+                  <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorRequired}
                 </div>
               </div>
               <div className="px-field">
@@ -506,7 +510,7 @@ export function ProfilePage({
                     aria-pressed={contribCategories.includes(cat)}
                     onClick={() => toggleArr(contribCategories, cat, setContribCategories)}
                   >
-                    {cat}
+                    {t.enums.category[cat] || cat}
                   </button>
                 ))}
               </div>
@@ -544,7 +548,7 @@ export function ProfilePage({
                 data-error="c-bio-err"
               />
               <div id="c-bio-err" className="px-error-msg">
-                <span role="img" aria-label="Error">!</span> {t.submissionForm.errorRequired}
+                <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorRequired}
               </div>
             </div>
 
@@ -564,7 +568,7 @@ export function ProfilePage({
                   data-error="c-portfolio-err"
                 />
                 <div id="c-portfolio-err" className="px-error-msg">
-                  <span role="img" aria-label="Error">!</span> {t.submissionForm.errorUrl}
+                  <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorUrl}
                 </div>
               </div>
               <div className="px-field">
@@ -648,7 +652,7 @@ export function ProfilePage({
                   data-error="a-orgName-err"
                 />
                 <div id="a-orgName-err" className="px-error-msg">
-                  <span role="img" aria-label="Error">!</span> {t.submissionForm.errorRequired}
+                  <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorRequired}
                 </div>
               </div>
               <div className="px-field">
@@ -667,7 +671,7 @@ export function ProfilePage({
                   data-error="a-website-err"
                 />
                 <div id="a-website-err" className="px-error-msg">
-                  <span role="img" aria-label="Error">!</span> {t.submissionForm.errorUrl}
+                  <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorUrl}
                 </div>
               </div>
               <div className="px-field">
@@ -685,7 +689,7 @@ export function ProfilePage({
                   data-error="a-contactName-err"
                 />
                 <div id="a-contactName-err" className="px-error-msg">
-                  <span role="img" aria-label="Error">!</span> {t.submissionForm.errorRequired}
+                  <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorRequired}
                 </div>
               </div>
               <div className="px-field">
@@ -703,7 +707,7 @@ export function ProfilePage({
                   data-error="a-role-err"
                 />
                 <div id="a-role-err" className="px-error-msg">
-                  <span role="img" aria-label="Error">!</span> {t.submissionForm.errorRequired}
+                  <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorRequired}
                 </div>
               </div>
               <div className="px-field">
@@ -721,7 +725,7 @@ export function ProfilePage({
                   data-error="a-pressEmail-err"
                 />
                 <div id="a-pressEmail-err" className="px-error-msg">
-                  <span role="img" aria-label="Error">!</span> {t.submissionForm.errorEmail}
+                  <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorEmail}
                 </div>
               </div>
               <div className="px-field">
@@ -752,7 +756,7 @@ export function ProfilePage({
                   data-error="a-regions-err"
                 />
                 <div id="a-regions-err" className="px-error-msg">
-                  <span role="img" aria-label="Error">!</span> {t.submissionForm.errorRequired}
+                  <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorRequired}
                 </div>
               </div>
             </div>
@@ -799,7 +803,7 @@ export function ProfilePage({
                     aria-pressed={sectors.includes(cat)}
                     onClick={() => toggleArr(sectors, cat, setSectors)}
                   >
-                    {cat}
+                    {t.enums.category[cat] || cat}
                   </button>
                 ))}
               </div>

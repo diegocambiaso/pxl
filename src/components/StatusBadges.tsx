@@ -1,11 +1,15 @@
-import { AlertTriangle, CheckCircle2, Clock, FileCheck, XCircle } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import type { Edition, Submission, SubmissionStatus } from '../types';
 import { isEmbargoActive } from '../lib/embargo';
 
 export function EditionBadge({ edition }: { edition: Edition }) {
   const isEs = edition === 'pixelcoblog.com';
   return (
-    <span className={`px-badge ${isEs ? 'px-badge-es' : 'px-badge-it'}`}>
+    <span className="px-badge px-mono">
+      <span
+        className={`px-dot ${isEs ? 'px-dot-accent' : 'px-dot-ok'}`}
+        aria-hidden="true"
+      />
       {isEs ? 'pixelcoblog.com · ES' : 'pixelco.it · IT'}
     </span>
   );
@@ -19,23 +23,23 @@ export function StatusBadge({
   label: string;
 }) {
   let cls = 'px-badge';
-  let Icon = Clock;
+  let dotCls = 'px-dot';
   if (status === 'published' || status === 'approved') {
     cls += ' px-badge-ok';
-    Icon = CheckCircle2;
+    dotCls += ' px-dot-ok';
   } else if (status === 'changes_requested') {
     cls += ' px-badge-warn';
-    Icon = AlertTriangle;
+    dotCls += ' px-dot-warn';
   } else if (status === 'rejected') {
     cls += ' px-badge-err';
-    Icon = XCircle;
+    dotCls += ' px-dot-err';
   } else if (status === 'in_review') {
     cls += ' px-badge-es';
-    Icon = FileCheck;
+    dotCls += ' px-dot-accent';
   }
   return (
     <span className={cls}>
-      <Icon size={13} aria-hidden="true" />
+      <span className={dotCls} aria-hidden="true" />
       {label}
     </span>
   );
@@ -54,7 +58,11 @@ export function EmbargoBadge({
   const active = isEmbargoActive(submission.embargoInstantIso);
   return (
     <span className={`px-badge ${active ? 'px-badge-embargo' : ''}`}>
-      <AlertTriangle size={12} aria-hidden="true" />
+      {active ? (
+        <AlertTriangle size={14} strokeWidth={1.5} aria-hidden="true" />
+      ) : (
+        <span className="px-dot" aria-hidden="true" />
+      )}
       {active ? activeLabel : liftedLabel}
     </span>
   );
@@ -73,7 +81,18 @@ export function VerificationBadge({
       : status === 'restricted'
         ? 'px-badge px-badge-err'
         : 'px-badge px-badge-warn';
-  return <span className={cls}>{label}</span>;
+  const dotCls =
+    status === 'verified' || status === 'accredited'
+      ? 'px-dot px-dot-ok'
+      : status === 'restricted'
+        ? 'px-dot px-dot-err'
+        : 'px-dot px-dot-warn';
+  return (
+    <span className={cls}>
+      <span className={dotCls} aria-hidden="true" />
+      {label}
+    </span>
+  );
 }
 
 export function CommercialBadge({
@@ -84,5 +103,10 @@ export function CommercialBadge({
   label: string;
 }) {
   if (type !== 'sponsored' && type !== 'advertising') return null;
-  return <span className="px-badge px-badge-comm">{label}</span>;
+  return (
+    <span className="px-badge px-badge-comm">
+      <span className="px-dot px-dot-comm" aria-hidden="true" />
+      {label}
+    </span>
+  );
 }

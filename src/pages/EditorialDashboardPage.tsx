@@ -40,6 +40,7 @@ import {
   VerificationBadge,
 } from '../components/StatusBadges';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { PixelcoSlash } from '../components/PixelcoLogo';
 
 interface EditorialDashboardPageProps {
   t: Translations;
@@ -274,9 +275,12 @@ export function EditorialDashboardPage({
 
   return (
     <div className="px-container px-stack">
-      <header className="px-stack-sm" style={{ gap: 4 }}>
-        <span className="px-eyebrow">pixelcoblog.com · pixelco.it</span>
-        <h1 style={{ fontSize: 'clamp(1.7rem, 3vw, 2.2rem)' }}>{t.editorial.title}</h1>
+      <header className="px-page-header" style={{ marginBottom: 0 }}>
+        <span className="px-kicker px-mono">
+          <PixelcoSlash />
+          pixelcoblog.com · pixelco.it
+        </span>
+        <h1 className="px-page-title">{t.editorial.title}</h1>
         <p className="px-muted">{t.editorial.subtitle}</p>
       </header>
 
@@ -294,7 +298,7 @@ export function EditorialDashboardPage({
             className={`px-tab ${tab === 'directory' ? 'is-active' : ''}`}
             onClick={() => setTab('directory')}
           >
-            <Users size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} aria-hidden="true" />
+            <Users size={16} strokeWidth={1.5} aria-hidden="true" />
             {t.editorial.tabDirectory} ({users.length})
           </button>
         )}
@@ -304,7 +308,7 @@ export function EditorialDashboardPage({
             className={`px-tab ${tab === 'settings' ? 'is-active' : ''}`}
             onClick={() => setTab('settings')}
           >
-            <Shield size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} aria-hidden="true" />
+            <Shield size={16} strokeWidth={1.5} aria-hidden="true" />
             {t.editorial.tabSettings}
           </button>
         )}
@@ -312,29 +316,44 @@ export function EditorialDashboardPage({
 
       {tab === 'queue' && (
         <div className="px-stack">
-          <div className="px-grid-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+          <div className="px-kpi-grid">
             <div className="px-kpi">
               <div className="px-kpi-label">{t.editorial.kpiReceived}</div>
               <div className="px-kpi-value">{kpis.received}</div>
             </div>
             <div className="px-kpi">
-              <div className="px-kpi-label">{t.editorial.kpiInReview}</div>
+              <div className="px-kpi-label">
+                {kpis.inReview > 0 && <span className="px-dot px-dot-accent" aria-hidden="true" />}
+                {t.editorial.kpiInReview}
+              </div>
               <div className="px-kpi-value">{kpis.inReview}</div>
             </div>
-            <div className="px-kpi" style={{ borderTopColor: 'var(--px-warn)' }}>
-              <div className="px-kpi-label">{t.editorial.kpiChanges}</div>
+            <div className="px-kpi">
+              <div className="px-kpi-label">
+                {kpis.changes > 0 && <span className="px-dot px-dot-warn" aria-hidden="true" />}
+                {t.editorial.kpiChanges}
+              </div>
               <div className="px-kpi-value">{kpis.changes}</div>
             </div>
-            <div className="px-kpi" style={{ borderTopColor: 'var(--px-err)' }}>
-              <div className="px-kpi-label">{t.editorial.kpiEmbargo}</div>
+            <div className="px-kpi">
+              <div className="px-kpi-label">
+                {kpis.embargo > 0 && <span className="px-dot px-dot-err" aria-hidden="true" />}
+                {t.editorial.kpiEmbargo}
+              </div>
               <div className="px-kpi-value">{kpis.embargo}</div>
             </div>
-            <div className="px-kpi" style={{ borderTopColor: 'var(--px-comm)' }}>
-              <div className="px-kpi-label">{t.editorial.kpiCommercial}</div>
+            <div className="px-kpi">
+              <div className="px-kpi-label">
+                {kpis.commercial > 0 && <span className="px-dot px-dot-comm" aria-hidden="true" />}
+                {t.editorial.kpiCommercial}
+              </div>
               <div className="px-kpi-value">{kpis.commercial}</div>
             </div>
-            <div className="px-kpi" style={{ borderTopColor: 'var(--px-ok)' }}>
-              <div className="px-kpi-label">{t.editorial.kpiPublished}</div>
+            <div className="px-kpi">
+              <div className="px-kpi-label">
+                {kpis.published > 0 && <span className="px-dot px-dot-ok" aria-hidden="true" />}
+                {t.editorial.kpiPublished}
+              </div>
               <div className="px-kpi-value">{kpis.published}</div>
             </div>
           </div>
@@ -425,7 +444,7 @@ export function EditorialDashboardPage({
                     <th>{t.editorial.filterType}</th>
                     <th>{t.editorial.filterEdition}</th>
                     <th>{t.editorial.filterStatus}</th>
-                    <th>Fecha</th>
+                    <th>{t.editorial.tableDate}</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -465,7 +484,7 @@ export function EditorialDashboardPage({
                       <td>
                         <StatusBadge status={s.status} label={t.enums.status[s.status]} />
                       </td>
-                      <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: 'var(--px-muted)' }}>
+                      <td className="px-mono" style={{ whiteSpace: 'nowrap', fontSize: '0.8125rem', color: 'var(--px-muted)' }}>
                         {formatInstantForLocale(s.updatedAt, lang)}
                       </td>
                       <td>
@@ -518,13 +537,7 @@ export function EditorialDashboardPage({
                     <button
                       key={u.uid}
                       type="button"
-                      className="px-card px-stack-sm"
-                      style={{
-                        textAlign: 'left',
-                        cursor: 'pointer',
-                        borderColor:
-                          selectedUser?.uid === u.uid ? 'var(--px-accent)' : 'var(--px-border)',
-                      }}
+                      className={`px-card px-stack-sm px-dir-item ${selectedUser?.uid === u.uid ? 'is-selected' : ''}`}
                       onClick={() => setSelectedUser(u)}
                     >
                       <div className="px-between">
@@ -564,7 +577,7 @@ export function EditorialDashboardPage({
 
                   {selectedUser.contributorProfile && (
                     <div className="px-card-subtle px-stack-sm">
-                      <span className="px-eyebrow">{t.profile.contribSectionTitle}</span>
+                      <span className="px-kicker"><PixelcoSlash />{t.profile.contribSectionTitle}</span>
                       <p style={{ fontSize: '0.88rem' }}>{selectedUser.contributorProfile.bio}</p>
                       <div className="px-hint">
                         {selectedUser.contributorProfile.country} ·{' '}
@@ -597,7 +610,7 @@ export function EditorialDashboardPage({
 
                   {selectedUser.agencyProfile && (
                     <div className="px-card-subtle px-stack-sm">
-                      <span className="px-eyebrow">{t.profile.agencySectionTitle}</span>
+                      <span className="px-kicker"><PixelcoSlash />{t.profile.agencySectionTitle}</span>
                       <strong>{selectedUser.agencyProfile.orgName}</strong>
                       <div className="px-hint">
                         {selectedUser.agencyProfile.contactName} ({selectedUser.agencyProfile.contactRole}) ·{' '}
@@ -629,12 +642,12 @@ export function EditorialDashboardPage({
                   )}
 
                   <div className="px-stack-sm">
-                    <h3 style={{ fontSize: '1rem' }}>
-                      <Lock size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} aria-hidden="true" />
+                    <h3 className="px-row-sm" style={{ fontSize: '1rem' }}>
+                      <Lock size={16} strokeWidth={1.5} className="px-icon-muted" aria-hidden="true" />
                       {t.editorial.dirNotesTitle}
                     </h3>
                     {profileNotes.map((n) => (
-                      <div key={n.id} className="px-card-subtle" style={{ borderLeft: '3px solid var(--px-warn)' }}>
+                      <div key={n.id} className="px-thread-item is-internal">
                         <div className="px-hint">
                           {n.authorName} · {formatInstantForLocale(n.createdAt, lang)}
                         </div>
@@ -694,7 +707,7 @@ export function EditorialDashboardPage({
                       className="px-btn px-btn-danger px-btn-sm"
                       onClick={() => setConfirmRemove(ed)}
                     >
-                      <Trash2 size={14} aria-hidden="true" />
+                      <Trash2 size={16} strokeWidth={1.5} aria-hidden="true" />
                       {t.editorial.removeEditor}
                     </button>
                   </div>
@@ -901,7 +914,7 @@ export function EditorialDashboardPage({
                   className="px-btn px-btn-sm"
                   onClick={() => void handleTestWebhook()}
                 >
-                  <Send size={14} aria-hidden="true" />
+                  <Send size={16} strokeWidth={1.5} aria-hidden="true" />
                   {t.editorial.webhooksTest}
                 </button>
               </div>

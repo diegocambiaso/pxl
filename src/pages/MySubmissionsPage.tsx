@@ -4,6 +4,7 @@ import type { AppRoute, Language, Submission, SubmissionStatus } from '../types'
 import type { Translations } from '../i18n/translations';
 import { CommercialBadge, EditionBadge, EmbargoBadge, StatusBadge } from '../components/StatusBadges';
 import { formatInstantForLocale } from '../lib/embargo';
+import { PixelcoSlash } from '../components/PixelcoLogo';
 
 interface MySubmissionsPageProps {
   t: Translations;
@@ -24,11 +25,14 @@ export function MySubmissionsPage({
     statusFilter === 'all' ? submissions : submissions.filter((s) => s.status === statusFilter);
 
   return (
-    <div className="px-container px-stack">
+    <div className="px-container px-stack-lg">
       <div className="px-between">
-        <div className="px-stack-sm" style={{ gap: 4 }}>
-          <span className="px-eyebrow">pixelcoblog.com · pixelco.it</span>
-          <h1 style={{ fontSize: 'clamp(1.7rem, 3vw, 2.2rem)' }}>{t.mySubmissions.title}</h1>
+        <div className="px-page-header" style={{ marginBottom: 0 }}>
+          <span className="px-kicker px-mono">
+            <PixelcoSlash />
+            pixelcoblog.com · pixelco.it
+          </span>
+          <h1 className="px-page-title">{t.mySubmissions.title}</h1>
           <p className="px-muted">{t.mySubmissions.subtitle}</p>
         </div>
         <button
@@ -36,7 +40,7 @@ export function MySubmissionsPage({
           className="px-btn px-btn-primary"
           onClick={() => onNavigate({ page: 'submit' })}
         >
-          <Plus size={16} aria-hidden="true" />
+          <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
           {t.mySubmissions.newCta}
         </button>
       </div>
@@ -74,7 +78,10 @@ export function MySubmissionsPage({
             <article key={sub.id} className="px-card px-stack-sm">
               <div className="px-between">
                 <div className="px-badges">
-                  <span className="px-eyebrow">{t.enums.submissionType[sub.submissionType]}</span>
+                  <span className="px-kicker">
+                    <PixelcoSlash />
+                    {t.enums.submissionType[sub.submissionType]}
+                  </span>
                   <StatusBadge status={sub.status} label={t.enums.status[sub.status]} />
                   <CommercialBadge
                     type={sub.submissionType}
@@ -89,13 +96,13 @@ export function MySubmissionsPage({
                     liftedLabel={t.detail.embargoLifted}
                   />
                 </div>
-                <span className="px-hint">{formatInstantForLocale(sub.updatedAt, lang)}</span>
+                <span className="px-hint px-mono">{formatInstantForLocale(sub.updatedAt, lang)}</span>
               </div>
 
-              <h2 style={{ fontSize: '1.2rem' }}>{sub.title}</h2>
+              <h2 style={{ fontSize: '1.125rem' }}>{sub.title}</h2>
               <p className="px-muted">{sub.excerpt}</p>
 
-              <div className="px-row">
+              <div className="px-row" style={{ paddingTop: 4 }}>
                 <button
                   type="button"
                   className="px-btn px-btn-primary px-btn-sm"

@@ -39,6 +39,7 @@ import {
 import { formatInstantForLocale, isEmbargoActive, resolveEmbargo, type EmbargoResolution } from '../lib/embargo';
 import { SafeHtml } from '../components/SafeHtml';
 import { CommercialBadge, EditionBadge, EmbargoBadge, StatusBadge } from '../components/StatusBadges';
+import { PixelcoSlash } from '../components/PixelcoLogo';
 
 interface SubmissionDetailPageProps {
   t: Translations;
@@ -133,7 +134,7 @@ export function SubmissionDetailPage({
           className="px-btn px-btn-sm"
           onClick={() => onNavigate({ page: isEditor ? 'editorial' : 'my-submissions' })}
         >
-          <ArrowLeft size={14} aria-hidden="true" />
+          <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
           {t.detail.back}
         </button>
         <p className="px-muted" style={{ marginTop: 20 }}>…</p>
@@ -232,7 +233,7 @@ export function SubmissionDetailPage({
           className="px-btn px-btn-sm"
           onClick={() => onNavigate({ page: isEditor ? 'editorial' : 'my-submissions' })}
         >
-          <ArrowLeft size={14} aria-hidden="true" />
+          <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
           {t.detail.back}
         </button>
         {isOwner && (sub.status === 'received' || sub.status === 'changes_requested') && (
@@ -257,7 +258,7 @@ export function SubmissionDetailPage({
           className={`px-alert ${isEmbargoActive(sub.embargoInstantIso) ? 'px-alert-warn' : ''}`}
           role="alert"
         >
-          <AlertTriangle size={20} aria-hidden="true" />
+          <AlertTriangle size={16} strokeWidth={1.5} className="px-icon-warn" aria-hidden="true" />
           <div className="px-stack-sm" style={{ gap: 6, flex: 1 }}>
             <strong>
               {isEmbargoActive(sub.embargoInstantIso)
@@ -270,7 +271,7 @@ export function SubmissionDetailPage({
                 {embargoInfo.formattedByZone.map((z) => (
                   <div key={z.zone} style={{ fontSize: '0.8rem' }}>
                     <span className="px-muted">{z.label}: </span>
-                    <strong>{z.value}</strong>
+                    <span className="px-mono" style={{ fontWeight: 500, color: 'var(--px-ink)' }}>{z.value}</span>
                   </div>
                 ))}
               </div>
@@ -281,7 +282,7 @@ export function SubmissionDetailPage({
 
       <article className="px-card px-stack">
         <div className="px-badges">
-          <span className="px-eyebrow">{sub.category}</span>
+          <span className="px-kicker"><PixelcoSlash />{t.enums.category[sub.category] || sub.category}</span>
           <StatusBadge status={sub.status} label={t.enums.status[sub.status]} />
           <span className="px-badge">{t.enums.submissionType[sub.submissionType]}</span>
           <CommercialBadge
@@ -306,7 +307,7 @@ export function SubmissionDetailPage({
           <span>({sub.ownerEmail})</span>
           {sub.brandOrClient && <span>· {sub.brandOrClient}</span>}
           {sub.marketRegion && <span>· {sub.marketRegion}</span>}
-          <span>· {formatInstantForLocale(sub.createdAt, lang)}</span>
+          <span className="px-mono">· {formatInstantForLocale(sub.createdAt, lang)}</span>
         </div>
 
         <div>
@@ -346,7 +347,7 @@ export function SubmissionDetailPage({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  pixelcoblog.com <ExternalLink size={13} aria-hidden="true" />
+                  pixelcoblog.com <ExternalLink size={16} strokeWidth={1.5} aria-hidden="true" />
                 </a>
               )}
               {sub.publishedUrls?.it && isSafeHttpsUrl(sub.publishedUrls.it) && (
@@ -356,7 +357,7 @@ export function SubmissionDetailPage({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  pixelco.it <ExternalLink size={13} aria-hidden="true" />
+                  pixelco.it <ExternalLink size={16} strokeWidth={1.5} aria-hidden="true" />
                 </a>
               )}
             </div>
@@ -524,7 +525,7 @@ export function SubmissionDetailPage({
                 className="px-btn px-btn-primary"
                 onClick={() => void handleCopy('gutenberg')}
               >
-                {copiedWhich === 'gutenberg' ? <Check size={15} /> : <Copy size={15} />}
+                {copiedWhich === 'gutenberg' ? <Check size={16} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={16} strokeWidth={1.5} aria-hidden="true" />}
                 {copiedWhich === 'gutenberg' ? t.detail.copied : t.detail.copyGutenberg}
               </button>
               <button
@@ -532,16 +533,16 @@ export function SubmissionDetailPage({
                 className="px-btn"
                 onClick={() => void handleCopy('markdown')}
               >
-                {copiedWhich === 'markdown' ? <Check size={15} /> : <Copy size={15} />}
+                {copiedWhich === 'markdown' ? <Check size={16} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={16} strokeWidth={1.5} aria-hidden="true" />}
                 {copiedWhich === 'markdown' ? t.detail.copied : t.detail.copyMarkdown}
               </button>
               <div className="px-row">
                 <button type="button" className="px-btn px-btn-sm" onClick={() => handleDownload('html')}>
-                  <Download size={14} aria-hidden="true" />
+                  <Download size={16} strokeWidth={1.5} aria-hidden="true" />
                   {t.detail.downloadHtml}
                 </button>
                 <button type="button" className="px-btn px-btn-sm" onClick={() => handleDownload('md')}>
-                  <Download size={14} aria-hidden="true" />
+                  <Download size={16} strokeWidth={1.5} aria-hidden="true" />
                   {t.detail.downloadMd}
                 </button>
               </div>
@@ -557,7 +558,7 @@ export function SubmissionDetailPage({
             className={`px-tab ${threadTab === 'comments' ? 'is-active' : ''}`}
             onClick={() => setThreadTab('comments')}
           >
-            <MessageSquare size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} aria-hidden="true" />
+            <MessageSquare size={16} strokeWidth={1.5} aria-hidden="true" />
             {t.detail.commentsTitle} ({comments.length})
           </button>
           {canEditAsEditorial && (
@@ -566,7 +567,7 @@ export function SubmissionDetailPage({
               className={`px-tab ${threadTab === 'internal' ? 'is-active' : ''}`}
               onClick={() => setThreadTab('internal')}
             >
-              <Lock size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} aria-hidden="true" />
+              <Lock size={16} strokeWidth={1.5} aria-hidden="true" />
               {t.detail.internalNotesTitle} ({internalNotes.length})
             </button>
           )}
@@ -580,10 +581,7 @@ export function SubmissionDetailPage({
               comments.map((c) => (
                 <div
                   key={c.id}
-                  className="px-card-subtle"
-                  style={{
-                    borderLeft: `4px solid ${c.authorRole === 'editor' ? 'var(--px-accent)' : 'var(--px-border-strong)'}`,
-                  }}
+                  className={`px-thread-item ${c.authorRole === 'editor' ? 'is-editor' : ''}`}
                 >
                   <div className="px-between" style={{ marginBottom: 4 }}>
                     <span className="px-row" style={{ gap: 8 }}>
@@ -592,7 +590,7 @@ export function SubmissionDetailPage({
                         {c.authorRole === 'editor' ? t.detail.authorRoleEditor : t.detail.authorRoleAuthor}
                       </span>
                     </span>
-                    <span className="px-hint">{formatInstantForLocale(c.createdAt, lang)}</span>
+                    <span className="px-hint px-mono">{formatInstantForLocale(c.createdAt, lang)}</span>
                   </div>
                   <p style={{ whiteSpace: 'pre-wrap', fontSize: '0.92rem' }}>{c.body}</p>
                 </div>
@@ -609,7 +607,7 @@ export function SubmissionDetailPage({
               />
               <div>
                 <button type="submit" className="px-btn px-btn-primary px-btn-sm">
-                  <Send size={14} aria-hidden="true" />
+                  <Send size={16} strokeWidth={1.5} aria-hidden="true" />
                   {t.detail.sendComment}
                 </button>
               </div>
@@ -622,12 +620,12 @@ export function SubmissionDetailPage({
               <p className="px-muted">{t.detail.internalNotesEmpty}</p>
             ) : (
               internalNotes.map((n) => (
-                <div key={n.id} className="px-card-subtle" style={{ borderLeft: '4px solid var(--px-warn)' }}>
+                <div key={n.id} className="px-thread-item is-internal">
                   <div className="px-between" style={{ marginBottom: 4 }}>
                     <strong style={{ fontSize: '0.88rem' }}>
                       {n.authorName} ({n.authorEmail})
                     </strong>
-                    <span className="px-hint">{formatInstantForLocale(n.createdAt, lang)}</span>
+                    <span className="px-hint px-mono">{formatInstantForLocale(n.createdAt, lang)}</span>
                   </div>
                   <p style={{ whiteSpace: 'pre-wrap', fontSize: '0.92rem' }}>{n.body}</p>
                 </div>
@@ -644,7 +642,7 @@ export function SubmissionDetailPage({
               />
               <div>
                 <button type="submit" className="px-btn px-btn-dark px-btn-sm">
-                  <Lock size={14} aria-hidden="true" />
+                  <Lock size={16} strokeWidth={1.5} aria-hidden="true" />
                   {t.detail.addNote}
                 </button>
               </div>

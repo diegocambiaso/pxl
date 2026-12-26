@@ -30,9 +30,37 @@ import { MySubmissionsPage } from './pages/MySubmissionsPage';
 import { SubmissionDetailPage } from './pages/SubmissionDetailPage';
 import { EditorialDashboardPage } from './pages/EditorialDashboardPage';
 
+function parseInitialRoute(): AppRoute {
+  try {
+    const p = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (p === '/guias' || p === '/guidelines') return { page: 'guidelines' };
+    if (p === '/politica-ia' || p === '/ai-policy') return { page: 'ai-policy' };
+    if (p === '/privacidad' || p === '/privacy') return { page: 'privacy' };
+    if (p === '/terminos' || p === '/terms') return { page: 'terms' };
+  } catch {
+    // ignore URL errors
+  }
+  return { page: 'landing' };
+}
+
+function routeToPath(next: AppRoute): string {
+  switch (next.page) {
+    case 'guidelines':
+      return '/guias';
+    case 'ai-policy':
+      return '/politica-ia';
+    case 'privacy':
+      return '/privacidad';
+    case 'terms':
+      return '/terminos';
+    default:
+      return '/';
+  }
+}
+
 export function App() {
   const [lang, setLang] = useState<Language>(detectInitialLanguage);
-  const [route, setRoute] = useState<AppRoute>({ page: 'landing' });
+  const [route, setRoute] = useState<AppRoute>(parseInitialRoute);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -46,6 +74,14 @@ export function App() {
   const [authNotice, setAuthNotice] = useState<string>('');
 
   const t = TRANSLATIONS[lang];
+
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(parseInitialRoute());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -123,6 +159,14 @@ export function App() {
 
   const handleNavigate = (next: AppRoute) => {
     setRoute(next);
+    try {
+      const targetPath = routeToPath(next);
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState(null, '', targetPath);
+      }
+    } catch {
+      // ignore history errors
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -173,7 +217,7 @@ export function App() {
         <h2>{t.auth.signInPromptTitle}</h2>
         <p className="px-muted">{t.auth.signInPromptBody}</p>
         <button type="button" className="px-btn px-btn-primary" onClick={() => void handleSignIn()}>
-          <LogIn size={16} aria-hidden="true" />
+          <LogIn size={16} strokeWidth={1.5} aria-hidden="true" />
           {t.nav.signIn}
         </button>
         {authNotice && (
@@ -186,7 +230,7 @@ export function App() {
               rel="noopener noreferrer"
             >
               {t.auth.openInBrowser}
-              <ExternalLink size={14} aria-hidden="true" />
+              <ExternalLink size={16} strokeWidth={1.5} aria-hidden="true" />
             </a>
           </div>
         )}
@@ -222,7 +266,7 @@ export function App() {
               rel="noopener noreferrer"
             >
               {t.auth.openInBrowser}
-              <ExternalLink size={14} aria-hidden="true" />
+              <ExternalLink size={16} strokeWidth={1.5} aria-hidden="true" />
             </a>
           </div>
         </div>
@@ -230,7 +274,12 @@ export function App() {
 
       <main className="px-main">
         {route.page === 'landing' && <LandingPage t={t} onNavigate={handleNavigate} />}
-        {route.page === 'guidelines' && <GuidelinesPage t={t} onNavigate={handleNavigate} />}
+        {(route.page === 'guidelines' ||
+          route.page === 'ai-policy' ||
+          route.page === 'privacy' ||
+          route.page === 'terms') && (
+          <GuidelinesPage t={t} activeDoc={route.page} onNavigate={handleNavigate} />
+        )}
         {route.page === 'profile' && (
           <ProfilePage
             t={t}
@@ -299,7 +348,7 @@ export function App() {
           ))}
       </main>
 
-      <Footer t={t} />
+      <Footer t={t} onNavigate={handleNavigate} />
     </div>
   );
 }

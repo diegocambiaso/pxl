@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Eye, PenLine } from 'lucide-react';
+import { Bold, Eye, Heading2, Italic, Link2, List, PenLine, Quote } from 'lucide-react';
 import { SafeHtml } from './SafeHtml';
 
 interface MarkdownEditorProps {
@@ -55,28 +55,20 @@ export function MarkdownEditor({
         <div className="px-md-tools">
           <button
             type="button"
-            className="px-md-tool-btn"
+            className={`px-md-tool-btn ${tab === 'write' ? 'is-active' : ''}`}
             onClick={() => setTab('write')}
             aria-pressed={tab === 'write'}
-            style={{
-              background: tab === 'write' ? 'var(--px-tint)' : 'transparent',
-              borderColor: tab === 'write' ? 'var(--px-accent)' : 'transparent',
-            }}
           >
-            <PenLine size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} aria-hidden="true" />
+            <PenLine size={16} strokeWidth={1.5} aria-hidden="true" />
             {writeLabel}
           </button>
           <button
             type="button"
-            className="px-md-tool-btn"
+            className={`px-md-tool-btn ${tab === 'preview' ? 'is-active' : ''}`}
             onClick={() => setTab('preview')}
             aria-pressed={tab === 'preview'}
-            style={{
-              background: tab === 'preview' ? 'var(--px-tint)' : 'transparent',
-              borderColor: tab === 'preview' ? 'var(--px-accent)' : 'transparent',
-            }}
           >
-            <Eye size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} aria-hidden="true" />
+            <Eye size={16} strokeWidth={1.5} aria-hidden="true" />
             {previewLabel}
           </button>
           {tab === 'write' && (
@@ -85,54 +77,60 @@ export function MarkdownEditor({
                 type="button"
                 className="px-md-tool-btn"
                 title="Heading"
+                aria-label="Heading"
                 onClick={() => insertWrap('\n## ', '\n', 'Subtítulo')}
               >
-                H2
+                <Heading2 size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 className="px-md-tool-btn"
                 title="Bold"
+                aria-label="Bold"
                 onClick={() => insertWrap('**', '**', 'texto')}
               >
-                B
+                <Bold size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 className="px-md-tool-btn"
                 title="Italic"
+                aria-label="Italic"
                 onClick={() => insertWrap('*', '*', 'texto')}
               >
-                <em>I</em>
+                <Italic size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 className="px-md-tool-btn"
                 title="Quote"
+                aria-label="Quote"
                 onClick={() => insertWrap('\n> ', '\n', 'Cita editorial')}
               >
-                “”
+                <Quote size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 className="px-md-tool-btn"
                 title="List"
+                aria-label="List"
                 onClick={() => insertWrap('\n- ', '\n', 'Elemento')}
               >
-                • List
+                <List size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 className="px-md-tool-btn"
                 title="Link"
+                aria-label="Link"
                 onClick={() => insertWrap('[', '](https://)', 'fuente')}
               >
-                Link
+                <Link2 size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
             </>
           )}
         </div>
-        <span className="px-hint">
+        <span className="px-hint px-mono">
           {wordCount} {wordsLabel} · {value.length}/{maxLength}
         </span>
       </div>
@@ -151,15 +149,7 @@ export function MarkdownEditor({
           data-error={errorId}
         />
       ) : (
-        <div
-          className="px-card-subtle"
-          style={{
-            borderTopLeftRadius: 0,
-            borderTopRightRadius: 0,
-            minHeight: 260,
-            borderColor: 'var(--px-border-strong)',
-          }}
-        >
+        <div className="px-md-preview">
           {value.trim() ? <SafeHtml markdown={value} /> : <p className="px-muted">—</p>}
         </div>
       )}

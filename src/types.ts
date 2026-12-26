@@ -189,6 +189,7 @@ export interface Submission {
   pressContactNotes?: string;
   aiDisclosure: AiDisclosure;
   aiDisclosureDetails?: string;
+  aiConfidentialityConfirmed?: boolean;
   originalityConfirmed: boolean;
   conflictOfInterest?: string;
   policyAccepted: boolean;
@@ -250,6 +251,9 @@ export interface WebhookConfig {
 export type AppRoute =
   | { page: 'landing' }
   | { page: 'guidelines' }
+  | { page: 'ai-policy' }
+  | { page: 'privacy' }
+  | { page: 'terms' }
   | { page: 'profile'; next?: 'submit'; track?: Track }
   | { page: 'submit'; track?: Track; type?: SubmissionType; editId?: string }
   | { page: 'my-submissions' }

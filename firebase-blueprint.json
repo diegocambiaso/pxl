@@ -139,6 +139,7 @@
         "pressContactNotes": { "type": "string", "maxLength": 800 },
         "aiDisclosure": { "type": "string", "enum": ["none", "assisted_human_verified", "includes_synthetic_media"] },
         "aiDisclosureDetails": { "type": "string", "maxLength": 1000 },
+        "aiConfidentialityConfirmed": { "type": "boolean" },
         "originalityConfirmed": { "type": "boolean" },
         "conflictOfInterest": { "type": "string", "maxLength": 800 },
         "policyAccepted": { "type": "boolean" },

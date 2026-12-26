@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Plus, Trash2 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
   COMMON_TIMEZONES,
@@ -23,6 +23,7 @@ import { resolveEmbargo, type EmbargoResolution } from '../lib/embargo';
 import { attachAriaValidationSync } from '../lib/formValidation';
 import { isSafeHttpsUrl } from '../lib/sanitize';
 import { MarkdownEditor } from '../components/MarkdownEditor';
+import { PixelcoSlash } from '../components/PixelcoLogo';
 
 interface SubmissionFormPageProps {
   t: Translations;
@@ -126,6 +127,9 @@ export function SubmissionFormPage({
   const [aiDisclosureDetails, setAiDisclosureDetails] = useState(
     editingSubmission?.aiDisclosureDetails || '',
   );
+  const [aiConfidentialityConfirmed, setAiConfidentialityConfirmed] = useState<boolean>(
+    editingSubmission?.aiConfidentialityConfirmed ?? false,
+  );
   const [originalityConfirmed, setOriginalityConfirmed] = useState<boolean>(
     editingSubmission?.originalityConfirmed ?? false,
   );
@@ -213,6 +217,10 @@ export function SubmissionFormPage({
       setErrorMsg(t.submissionForm.errorRequired);
       return;
     }
+    if (aiDisclosure !== 'none' && aiDisclosureDetails.trim().length < 10) {
+      setErrorMsg(t.submissionForm.aiDetailsRequiredError);
+      return;
+    }
 
     const cleanLinks = externalLinks
       .filter((l) => l.label.trim() && l.url.trim())
@@ -274,6 +282,7 @@ export function SubmissionFormPage({
           track === 'agency' ? pressContactNotes.trim() || undefined : undefined,
         aiDisclosure,
         aiDisclosureDetails: aiDisclosureDetails.trim() || undefined,
+        aiConfidentialityConfirmed,
         originalityConfirmed,
         conflictOfInterest: conflictOfInterest.trim() || undefined,
         policyAccepted,
@@ -326,9 +335,12 @@ export function SubmissionFormPage({
 
   return (
     <div className="px-container" style={{ maxWidth: 960 }}>
-      <header className="px-stack-sm" style={{ marginBottom: 24 }}>
-        <span className="px-eyebrow">pixelcoblog.com · pixelco.it</span>
-        <h1 style={{ fontSize: 'clamp(1.7rem, 3vw, 2.2rem)' }}>
+      <header className="px-page-header">
+        <span className="px-kicker px-mono">
+          <PixelcoSlash />
+          pixelcoblog.com · pixelco.it
+        </span>
+        <h1 className="px-page-title">
           {editingSubmission ? t.submissionForm.editTitle : t.submissionForm.newTitle}
         </h1>
         <p className="px-muted">{t.submissionForm.subtitle}</p>
@@ -341,7 +353,7 @@ export function SubmissionFormPage({
       )}
       {successMsg && (
         <div className="px-alert px-alert-ok" role="status" style={{ marginBottom: 16 }}>
-          <CheckCircle2 size={18} aria-hidden="true" />
+          <CheckCircle2 size={16} strokeWidth={1.5} className="px-icon-ok" aria-hidden="true" />
           <span>{successMsg}</span>
         </div>
       )}
@@ -432,7 +444,7 @@ export function SubmissionFormPage({
                 >
                   {PIXELCO_CATEGORIES.map((c) => (
                     <option key={c} value={c}>
-                      {c}
+                      {t.enums.category[c] || c}
                     </option>
                   ))}
                 </select>
@@ -478,7 +490,7 @@ export function SubmissionFormPage({
                   data-error="sub-brand-err"
                 />
                 <div id="sub-brand-err" className="px-error-msg">
-                  <span role="img" aria-label="Error">!</span> {t.submissionForm.errorRequired}
+                  <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorRequired}
                 </div>
               </div>
               <div className="px-field">
@@ -577,7 +589,7 @@ export function SubmissionFormPage({
                 >
                   {PIXELCO_CATEGORIES.map((c) => (
                     <option key={c} value={c}>
-                      {c}
+                      {t.enums.category[c] || c}
                     </option>
                   ))}
                 </select>
@@ -615,7 +627,7 @@ export function SubmissionFormPage({
               data-error="sub-title-err"
             />
             <div id="sub-title-err" className="px-error-msg">
-              <span role="img" aria-label="Error">!</span> {t.submissionForm.errorRequired}
+              <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorRequired}
             </div>
           </div>
 
@@ -638,7 +650,7 @@ export function SubmissionFormPage({
               data-error="sub-excerpt-err"
             />
             <div id="sub-excerpt-err" className="px-error-msg">
-              <span role="img" aria-label="Error">!</span> {t.submissionForm.errorRequired}
+              <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorRequired}
             </div>
           </div>
 
@@ -661,7 +673,7 @@ export function SubmissionFormPage({
               errorId="sub-body-err"
             />
             <div id="sub-body-err" className="px-error-msg">
-              <span role="img" aria-label="Error">!</span> {t.submissionForm.errorRequired}
+              <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.errorRequired}
             </div>
           </div>
 
@@ -739,7 +751,7 @@ export function SubmissionFormPage({
                       aria-label={t.submissionForm.remove}
                       onClick={() => removeLinkRow(idx)}
                     >
-                      <Trash2 size={14} aria-hidden="true" />
+                      <Trash2 size={16} strokeWidth={1.5} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -748,7 +760,7 @@ export function SubmissionFormPage({
           ))}
           <div>
             <button type="button" className="px-btn px-btn-sm" onClick={addLinkRow}>
-              <Plus size={14} aria-hidden="true" />
+              <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
               {t.submissionForm.addLink}
             </button>
           </div>
@@ -802,16 +814,16 @@ export function SubmissionFormPage({
                   </div>
                   {embargoPreview?.hasDstConflict && (
                     <div className="px-alert px-alert-warn" role="alert">
-                      <AlertTriangle size={18} aria-hidden="true" />
+                      <AlertTriangle size={16} strokeWidth={1.5} className="px-icon-warn" aria-hidden="true" />
                       <span>{t.submissionForm.dstWarning}</span>
                     </div>
                   )}
                   {embargoPreview && (
                     <div className="px-grid-4">
                       {embargoPreview.formattedByZone.map((item) => (
-                        <div key={item.zone} className="px-card-subtle" style={{ padding: '10px 12px' }}>
+                        <div key={item.zone} className="px-card-subtle" style={{ padding: '12px' }}>
                           <div className="px-hint">{item.label}</div>
-                          <strong style={{ fontSize: '0.85rem' }}>{item.value}</strong>
+                          <span className="px-mono" style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--px-ink)' }}>{item.value}</span>
                         </div>
                       ))}
                     </div>
@@ -882,16 +894,33 @@ export function SubmissionFormPage({
           <div className="px-field">
             <label className="px-label" htmlFor="sub-ai-details">
               {t.submissionForm.aiDetailsLabel}
+              {aiDisclosure !== 'none' ? ' *' : ''}
             </label>
             <textarea
               id="sub-ai-details"
               className="px-textarea"
-              style={{ minHeight: 72 }}
+              style={{ minHeight: 80 }}
+              required={aiDisclosure !== 'none'}
+              minLength={aiDisclosure !== 'none' ? 10 : undefined}
               maxLength={1000}
+              placeholder={t.submissionForm.aiDetailsPlaceholder}
               value={aiDisclosureDetails}
               onChange={(e) => setAiDisclosureDetails(e.target.value)}
+              data-error="sub-ai-details-err"
             />
+            <div id="sub-ai-details-err" className="px-error-msg">
+              <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" /> {t.submissionForm.aiDetailsRequiredError}
+            </div>
           </div>
+          <label className="px-check-label">
+            <input
+              type="checkbox"
+              required
+              checked={aiConfidentialityConfirmed}
+              onChange={(e) => setAiConfidentialityConfirmed(e.target.checked)}
+            />
+            <span>{t.submissionForm.aiConfidentialityLabel} *</span>
+          </label>
         </fieldset>
 
         <fieldset className="px-fieldset">
@@ -925,7 +954,40 @@ export function SubmissionFormPage({
               checked={policyAccepted}
               onChange={(e) => setPolicyAccepted(e.target.checked)}
             />
-            <span>{t.submissionForm.policyLabel} *</span>
+            <span>
+              {t.submissionForm.policyLabel} *{' '}
+              <span className="px-row-sm" style={{ display: 'inline-flex', gap: 8, marginLeft: 4 }}>
+                <a
+                  href="/guias"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate({ page: 'guidelines' });
+                  }}
+                >
+                  {t.submissionForm.policyLinkGuidelines}
+                </a>
+                ·
+                <a
+                  href="/politica-ia"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate({ page: 'ai-policy' });
+                  }}
+                >
+                  {t.submissionForm.policyLinkAi}
+                </a>
+                ·
+                <a
+                  href="/terminos"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate({ page: 'terms' });
+                  }}
+                >
+                  {t.submissionForm.policyLinkTerms}
+                </a>
+              </span>
+            </span>
           </label>
         </fieldset>
 

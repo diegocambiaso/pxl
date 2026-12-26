@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, LogIn, LogOut, Moon, Sun } from 'lucide-react';
+import { Bell, LogIn, LogOut, Menu, Moon, Sun, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { AppNotification, AppRoute, Language } from '../types';
 import type { Translations } from '../i18n/translations';
-import { PixelcoLogo } from './PixelcoLogo';
+import { PixelcoLogo, PixelcoSlash } from './PixelcoLogo';
 import { formatInstantForLocale } from '../lib/embargo';
 
 interface HeaderProps {
@@ -36,14 +36,27 @@ export function Header({
   onMarkAllRead,
 }: HeaderProps) {
   const [notifOpen, setNotifOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+      const path = e.composedPath();
+      const target = e.target as Node;
+      if (notifRef.current && !path.includes(notifRef.current) && !notifRef.current.contains(target)) {
         setNotifOpen(false);
+      }
+      if (headerRef.current && !path.includes(headerRef.current) && !headerRef.current.contains(target)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setNotifOpen(false);
+        setMenuOpen(false);
       }
     };
     const onStorage = (e: StorageEvent) => {
@@ -53,12 +66,19 @@ export function Header({
       }
     };
     document.addEventListener('click', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
     window.addEventListener('storage', onStorage);
     return () => {
       document.removeEventListener('click', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('storage', onStorage);
     };
   }, []);
+
+  const navigateAndClose = (next: AppRoute) => {
+    setMenuOpen(false);
+    onNavigate(next);
+  };
 
   const toggleTheme = () => {
     const meta = document.querySelector('meta[name="color-scheme"]');
@@ -89,39 +109,45 @@ export function Header({
   };
 
   return (
-    <header className="px-header">
+    <header className="px-header" ref={headerRef}>
       <div className="px-container px-header-inner">
         <button
           type="button"
           className="px-brand-btn"
-          onClick={() => onNavigate({ page: 'landing' })}
+          onClick={() => navigateAndClose({ page: 'landing' })}
+          aria-label={`Pixelco — ${t.brandSubtitle}`}
         >
-          <PixelcoLogo />
-          <span className="px-brand-mark">
-            <span className="px-brand-title">Pixelco</span>
-            <span className="px-brand-sub">{t.brandSubtitle}</span>
-          </span>
+          <PixelcoLogo variant="wordmark" height={24} />
+          <PixelcoSlash className="px-brand-slash" />
+          <span className="px-brand-sub">{t.brandSubtitle}</span>
         </button>
 
-        <nav className="px-nav" aria-label="Main navigation">
+        <nav
+          id="px-mobile-nav"
+          className={`px-nav ${menuOpen ? 'is-open' : ''}`}
+          aria-label="Main navigation"
+        >
           <button
             type="button"
             className={`px-nav-btn ${route.page === 'landing' ? 'is-active' : ''}`}
-            onClick={() => onNavigate({ page: 'landing' })}
+            aria-current={route.page === 'landing' ? 'page' : undefined}
+            onClick={() => navigateAndClose({ page: 'landing' })}
           >
             {t.nav.home}
           </button>
           <button
             type="button"
-            className={`px-nav-btn ${route.page === 'guidelines' ? 'is-active' : ''}`}
-            onClick={() => onNavigate({ page: 'guidelines' })}
+            className={`px-nav-btn ${route.page === 'guidelines' || route.page === 'ai-policy' || route.page === 'privacy' || route.page === 'terms' ? 'is-active' : ''}`}
+            aria-current={route.page === 'guidelines' || route.page === 'ai-policy' || route.page === 'privacy' || route.page === 'terms' ? 'page' : undefined}
+            onClick={() => navigateAndClose({ page: 'guidelines' })}
           >
             {t.nav.guidelines}
           </button>
           <button
             type="button"
             className={`px-nav-btn ${route.page === 'submit' ? 'is-active' : ''}`}
-            onClick={() => onNavigate({ page: 'submit' })}
+            aria-current={route.page === 'submit' ? 'page' : undefined}
+            onClick={() => navigateAndClose({ page: 'submit' })}
           >
             {t.nav.submit}
           </button>
@@ -130,14 +156,16 @@ export function Header({
               <button
                 type="button"
                 className={`px-nav-btn ${route.page === 'my-submissions' ? 'is-active' : ''}`}
-                onClick={() => onNavigate({ page: 'my-submissions' })}
+                aria-current={route.page === 'my-submissions' ? 'page' : undefined}
+                onClick={() => navigateAndClose({ page: 'my-submissions' })}
               >
                 {t.nav.mySubmissions}
               </button>
               <button
                 type="button"
                 className={`px-nav-btn ${route.page === 'profile' ? 'is-active' : ''}`}
-                onClick={() => onNavigate({ page: 'profile' })}
+                aria-current={route.page === 'profile' ? 'page' : undefined}
+                onClick={() => navigateAndClose({ page: 'profile' })}
               >
                 {t.nav.profile}
               </button>
@@ -147,7 +175,8 @@ export function Header({
             <button
               type="button"
               className={`px-nav-btn is-editorial ${route.page === 'editorial' ? 'is-active' : ''}`}
-              onClick={() => onNavigate({ page: 'editorial', tab: 'queue' })}
+              aria-current={route.page === 'editorial' ? 'page' : undefined}
+              onClick={() => navigateAndClose({ page: 'editorial', tab: 'queue' })}
             >
               {t.nav.editorial}
             </button>
@@ -171,11 +200,11 @@ export function Header({
 
           <button type="button" className="px-icon-btn" onClick={toggleTheme}>
             <span className="px-theme-icon-to-dark">
-              <Moon size={16} aria-hidden="true" />
+              <Moon size={16} strokeWidth={1.5} aria-hidden="true" />
               <span className="visually-hidden">{t.nav.switchThemeToDark}</span>
             </span>
             <span className="px-theme-icon-to-light">
-              <Sun size={16} aria-hidden="true" />
+              <Sun size={16} strokeWidth={1.5} aria-hidden="true" />
               <span className="visually-hidden">{t.nav.switchThemeToLight}</span>
             </span>
           </button>
@@ -187,15 +216,15 @@ export function Header({
                 className="px-icon-btn"
                 aria-label={t.nav.notifications}
                 aria-expanded={notifOpen}
-                onClick={() => setNotifOpen((o) => !o)}
+                onClick={(e) => { e.stopPropagation(); setNotifOpen((o) => !o); }}
               >
-                <Bell size={16} aria-hidden="true" />
+                <Bell size={16} strokeWidth={1.5} aria-hidden="true" />
                 {unreadCount > 0 && <span className="px-badge-count">{unreadCount}</span>}
               </button>
               {notifOpen && (
                 <div className="px-notif-panel" role="region" aria-label={t.nav.notifications}>
-                  <div className="px-between" style={{ padding: '10px 14px', borderBottom: '1px solid var(--px-border)' }}>
-                    <strong style={{ fontSize: '0.85rem' }}>{t.nav.notifications}</strong>
+                  <div className="px-notif-head">
+                    <span className="px-notif-title">{t.nav.notifications}</span>
                     {unreadCount > 0 && (
                       <button
                         type="button"
@@ -221,9 +250,9 @@ export function Header({
                           onOpenNotification(n);
                         }}
                       >
-                        <strong style={{ fontSize: '0.82rem' }}>{n.title}</strong>
-                        <span style={{ fontSize: '0.8rem', color: 'var(--px-muted)' }}>{n.message}</span>
-                        <span style={{ fontSize: '0.72rem', color: 'var(--px-muted)' }}>
+                        <span className="px-notif-title">{n.title}</span>
+                        <span className="px-hint">{n.message}</span>
+                        <span className="px-hint px-mono">
                           {formatInstantForLocale(n.createdAt, lang)}
                         </span>
                       </button>
@@ -237,19 +266,40 @@ export function Header({
           {user ? (
             <button
               type="button"
-              className="px-btn px-btn-sm"
+              className="px-btn px-btn-sm px-auth-btn"
               onClick={onSignOut}
               title={user.email || ''}
+              aria-label={t.nav.signOut}
             >
-              <LogOut size={14} aria-hidden="true" />
-              {t.nav.signOut}
+              <LogOut size={16} strokeWidth={1.5} aria-hidden="true" />
+              <span className="px-auth-label">{t.nav.signOut}</span>
             </button>
           ) : (
-            <button type="button" className="px-btn px-btn-primary px-btn-sm" onClick={onSignIn}>
-              <LogIn size={14} aria-hidden="true" />
-              {t.nav.signIn}
+            <button
+              type="button"
+              className="px-btn px-btn-sm px-auth-btn"
+              onClick={onSignIn}
+              aria-label={t.nav.signIn}
+            >
+              <LogIn size={16} strokeWidth={1.5} aria-hidden="true" />
+              <span className="px-auth-label">{t.nav.signIn}</span>
             </button>
           )}
+
+          <button
+            type="button"
+            className="px-icon-btn px-nav-toggle"
+            aria-label={t.nav.menu}
+            aria-expanded={menuOpen}
+            aria-controls="px-mobile-nav"
+            onClick={(e) => { e.stopPropagation(); setMenuOpen((o) => !o); }}
+          >
+            {menuOpen ? (
+              <X size={16} strokeWidth={1.5} aria-hidden="true" />
+            ) : (
+              <Menu size={16} strokeWidth={1.5} aria-hidden="true" />
+            )}
+          </button>
         </div>
       </div>
     </header>

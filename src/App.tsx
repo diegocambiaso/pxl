@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { ExternalLink, LogIn } from 'lucide-react';
 import {
-  BOOTSTRAP_ADMIN_EMAIL,
   type AppNotification,
   type AppRoute,
   type EditorScope,
@@ -121,10 +120,12 @@ export function App() {
       unsubSubs = subscribeMySubmissions(nextUser.uid, setMySubmissions);
       const emailLower = (nextUser.email || '').toLowerCase();
       const verified = nextUser.emailVerified === true;
+      const isSuperAdmin = verified
+        && (await nextUser.getIdTokenResult()).claims.superAdmin === true;
       if (verified) {
         unsubUserNotifs = subscribeUserNotifications(nextUser.uid, setUserNotifs);
       }
-      if (verified && emailLower === BOOTSTRAP_ADMIN_EMAIL) {
+      if (isSuperAdmin) {
         setIsEditor(true);
         setIsAdmin(true);
         setEditorScopes(['all']);

@@ -78,8 +78,6 @@ export const COMMON_TIMEZONES = [
   'UTC',
 ] as const;
 
-export const BOOTSTRAP_ADMIN_EMAIL = 'redacted@example.invalid';
-
 export interface ContributorProfile {
   publicByline: string;
   contactEmail: string;

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Lock, Send, Shield, Trash2, Users } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
-  BOOTSTRAP_ADMIN_EMAIL,
   type AgencyVerification,
   type AppRoute,
   type ContributorVerification,
@@ -687,13 +686,12 @@ export function EditorialDashboardPage({
             <div className="px-stack-sm">
               <div className="px-card-subtle px-between">
                 <div>
-                  <strong>{BOOTSTRAP_ADMIN_EMAIL}</strong>
-                  <div className="px-hint">Super Admin · {t.enums.scope.all}</div>
+                  <strong>Super Admin</strong>
+                  <div className="px-hint">{t.enums.scope.all}</div>
                 </div>
                 <span className="px-badge px-badge-ok">Admin</span>
               </div>
               {editors
-                .filter((ed) => ed.id !== BOOTSTRAP_ADMIN_EMAIL)
                 .map((ed) => (
                   <div key={ed.id} className="px-card-subtle px-between">
                     <div>

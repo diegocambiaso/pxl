@@ -5,7 +5,8 @@ rules_version = '2';
 //     verified/accredited owners changing core identity/edition/type fields must reset verificationStatus to 'pending').
 // - /users/{uid}/editorialNotes/{noteId}: private editorial notes (scope 'all' editors only).
 // - /editors/{emailKey}: editorial team roster keyed by lowercase email (multi-admin lookup explicitly requested;
-//     redacted@example.invalid is the single protected bootstrap super-admin; role=='admin' requires scope 'all').
+//     the bootstrap super-admin is stored in /adminConfig/superAdmin and is protected; role=='admin' requires scope 'all').
+// - /adminConfig/superAdmin: { uid, email } of the bootstrap super-admin, written only with the Admin SDK (scripts/set-super-admin.mjs).
 // - /submissions/{submissionId}: pitches, articles, press releases, sponsored & advertising submissions.
 // - /submissions/{submissionId}/comments/{commentId}: visible owner/scoped-editor thread.
 // - /submissions/{submissionId}/internalNotes/{noteId}: private scoped-editor notes.
@@ -50,8 +51,18 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == uid;
     }
 
+    function superAdminConfig() {
+      return get(/databases/$(database)/documents/adminConfig/superAdmin).data;
+    }
+
+    function superAdminEmail() {
+      return superAdminConfig().email;
+    }
+
     function isBootstrapAdmin() {
-      return isVerifiedEmail() && userEmailLower() == 'redacted@example.invalid';
+      return isVerifiedEmail()
+        && request.auth.token.get('superAdmin', false) == true
+        && request.auth.uid == superAdminConfig().uid;
     }
 
     function isEditor() {
@@ -571,7 +582,7 @@ service cloud.firestore {
       return areImmutableFieldsUnchanged(['assignedEditorEmail'])
         || ('assignedEditorEmail' in request.resource.data && request.resource.data.assignedEditorEmail == userEmailLower())
         || (isFullAdmin() && (!('assignedEditorEmail' in request.resource.data)
-          || request.resource.data.assignedEditorEmail == 'redacted@example.invalid'
+          || request.resource.data.assignedEditorEmail == superAdminEmail()
           || exists(/databases/$(database)/documents/editors/$(request.resource.data.assignedEditorEmail))));
     }
 
@@ -609,19 +620,19 @@ service cloud.firestore {
       allow list: if isFullAdmin();
       allow create: if isFullAdmin()
         && emailKey == emailKey.lower()
-        && emailKey != 'redacted@example.invalid'
+        && emailKey != superAdminEmail()
         && isValidEditorMember(request.resource.data)
         && request.resource.data.email == emailKey
         && request.resource.data.addedBy == userEmailLower();
       allow update: if isFullAdmin()
         && emailKey == emailKey.lower()
-        && emailKey != 'redacted@example.invalid'
+        && emailKey != superAdminEmail()
         && isValidEditorMember(request.resource.data)
         && areImmutableFieldsUnchanged(['email', 'createdAt'])
         && request.resource.data.addedBy == userEmailLower();
       allow delete: if isFullAdmin()
         && emailKey == emailKey.lower()
-        && emailKey != 'redacted@example.invalid';
+        && emailKey != superAdminEmail();
     }
 
     match /submissions/{submissionId} {

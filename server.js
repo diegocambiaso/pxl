@@ -9,7 +9,6 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BOOTSTRAP_ADMIN_EMAIL = 'redacted@example.invalid';
 const ALLOWED_PROVIDERS = new Set(['slack', 'discord', 'telegram', 'generic']);
 const ALLOWED_EVENTS = new Set(['submission_created', 'status_changed', 'comment_added']);
 
@@ -211,7 +210,8 @@ async function verifyCaller(req, res) {
   }
   const emailLower = (decoded.email || '').toLowerCase();
   const emailVerified = decoded.email_verified === true;
-  const isBootstrapAdmin = emailVerified && emailLower === BOOTSTRAP_ADMIN_EMAIL;
+  // Super admin identified by a custom claim set with scripts/set-super-admin.mjs (no email in code).
+  const isBootstrapAdmin = emailVerified && decoded.superAdmin === true;
 
   let isEditor = isBootstrapAdmin;
   let isAdmin = isBootstrapAdmin;
